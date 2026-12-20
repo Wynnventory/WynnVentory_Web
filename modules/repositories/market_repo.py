@@ -109,13 +109,21 @@ def update_moving_averages(
             shiny=shiny,
             tier=tier,
             start_date=start_date,
-            end_date=end_date
+            end_date=end_date,
+            item_type=item_type
         )
 
         if not price_data:
             return
 
         price_data.pop('_id', None)
+        # filter_q is the row's identity and is never written from the aggregation, which
+        # answers the name and tier of the cheapest listing it counted. In November 2026 that
+        # was a mount called "Warp" (tier 1) under every Warp wand (no tier): the wand's row
+        # got tier 1, no later save matched it, and each one inserted a new row instead
+        # (90,944 rows for one item, each copied into the archive every night).
+        price_data.pop('name', None)
+        price_data.pop('tier', None)
 
         # Compute calendar-day-anchored P50 EMA (7-day, α = 0.25).
         # Read the prior from MARKET_ARCHIVE (yesterday's immutable snapshot) rather than
@@ -389,7 +397,8 @@ def calculate_listing_averages(
         shiny: bool = False,
         tier: Optional[int] = None,
         start_date: Optional[datetime] = None,
-        end_date: Optional[datetime] = None
+        end_date: Optional[datetime] = None,
+        item_type: Optional[str] = None
 ) -> Dict[str, Any]:
     """
     Compute price statistics (min, max, avg, mid-80%) for identified and unidentified listings,
@@ -399,12 +408,23 @@ def calculate_listing_averages(
       - unidentified_average_price, unidentified_average_mid_80_percent_price
       - total_count, unidentified_count
       - name
+
+    With item_type, only listings of that type are counted: a mount and a wand that share
+    a name are two items, and counting them together put the mount's prices into the
+    wand's statistics. Tiered types are counted per tier, the others across their tiers,
+    as before. Without item_type the listings are matched by name alone.
     """
     shiny_stat = '$ne' if shiny else '$eq'
-    query_filter: Dict[str, Any] = {'name': item_name, 'shiny_stat': {shiny_stat: None}, '$or': [
-        {'item_type': {'$nin': TIERED_TYPES}},
-        {'item_type': {'$in': TIERED_TYPES}, 'tier': tier}
-    ]}
+    query_filter: Dict[str, Any] = {'name': item_name, 'shiny_stat': {shiny_stat: None}}
+    if item_type is None:
+        query_filter['$or'] = [
+            {'item_type': {'$nin': TIERED_TYPES}},
+            {'item_type': {'$in': TIERED_TYPES}, 'tier': tier}
+        ]
+    else:
+        query_filter['item_type'] = item_type
+        if item_type in TIERED_TYPES:
+            query_filter['tier'] = tier
 
     if start_date is not None or end_date is not None:
         ts_filter: Dict[str, Any] = {}
