@@ -15,7 +15,7 @@ those days stayed in the listings for good, and nobody saw it, because Heroku ke
 import logging
 import sys
 from datetime import datetime, timedelta, timezone
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 
 from bson import ObjectId
 from pymongo.errors import DuplicateKeyError
@@ -43,7 +43,7 @@ ID_CLOCK_SLACK = timedelta(minutes=5)
 
 
 class _RunInFlight(Exception):
-    """Another run for the same day started a short while ago and has not finished."""
+    """Another run holds the day: it started a short while ago and has not finished, or it took the day over first."""
 
 
 def archive_and_summarize(offset: int = 0, force_update: bool = False) -> bool:
@@ -51,7 +51,8 @@ def archive_and_summarize(offset: int = 0, force_update: bool = False) -> bool:
 
     Returns True when every step succeeded (or another run for the day is in flight and
     this one had nothing to do), False when a step failed. A failed step never stops the
-    ones after it: the snapshot of a day may be lost, its listings must still go.
+    ones after it: the snapshot of a day may be lost, its listings must still go. A lost
+    snapshot is not made up for later (see _snapshot), and its day keeps reporting failure.
     """
     now = datetime.now(timezone.utc)
     today = now.replace(hour=0, minute=0, second=0, microsecond=0)
@@ -77,19 +78,13 @@ def archive_and_summarize(offset: int = 0, force_update: bool = False) -> bool:
     errors: List[str] = []
 
     # 1) Snapshot the averages, once per day.
-    if run.get("archive_done"):
-        logging.info("The averages of %s are archived already; not copying them again.", day.date())
-    else:
-        try:
-            if run["attempts"] > 1:
-                removed = _remove_partial_snapshot(archive, day, run["first_started_at"])
-                logging.info("Removed %d archive document(s) an earlier attempt left for %s.", removed, day.date())
-            archived = _copy_averages(averages, archive, day)
-            logging.info("Archived %d averages document(s) for %s.", archived, day.date())
-            _record(runs, run, {"archived": archived, "archive_done": True})
-        except Exception as exc:
-            logging.exception("Archiving the averages of %s failed.", day.date())
-            errors.append(f"archive: {exc!r}")
+    snapshot_error = _snapshot(runs, run, averages, archive, day)
+    if snapshot_error:
+        errors.append(snapshot_error)
+    if not run.get("archive_done"):
+        # From here on the averages stop being this day's: its listings go and every save
+        # recalculates from the new day's. No later attempt may copy them under this day.
+        _record(runs, run, {"averages_moved_on": True})
 
     # 2) Delete the listings of every day that is over: a cutoff, not yesterday's window, so
     #    a night this job missed is cleaned up by the next run that gets here.
@@ -124,17 +119,49 @@ def archive_and_summarize(offset: int = 0, force_update: bool = False) -> bool:
     return not errors
 
 
+def _snapshot(runs, run: Dict[str, Any], averages, archive, day: datetime) -> Optional[str]:
+    """Step 1: archive the averages under `day`, once. Returns the error to report, or None.
+
+    A snapshot can only be taken while the averages are still that day's. An attempt whose
+    snapshot failed went on to delete the day's listings and recalculate, and a later
+    attempt that copied the averages then would file the new day's prices under the old
+    date (review of PR #190: 100 at midnight, 900 by the rerun, archived as yesterday's
+    900). So that snapshot stays lost: what the failed attempt did write is kept, nothing
+    is added, and every run for the day reports it. An attempt that died while copying,
+    before it went on, is different: its part is removed and the copy is made again.
+    """
+    if run.get("archive_done"):
+        logging.info("The averages of %s are archived already; not copying them again.", day.date())
+        return None
+    if run.get("averages_moved_on"):
+        logging.error("The snapshot of %s was lost when an earlier attempt failed. The averages have moved on "
+                      "since, so it is not rebuilt.", day.date())
+        return f"archive: the snapshot of {day:%Y-%m-%d} was lost by an earlier attempt and is not rebuilt"
+    try:
+        if run["attempts"] > 1:
+            removed = _remove_partial_snapshot(archive, day, run["first_started_at"])
+            logging.info("Removed %d archive document(s) an earlier attempt left for %s.", removed, day.date())
+        archived = _copy_averages(averages, archive, day)
+        logging.info("Archived %d averages document(s) for %s.", archived, day.date())
+        _record(runs, run, {"archived": archived, "archive_done": True})
+        return None
+    except Exception as exc:
+        logging.exception("Archiving the averages of %s failed.", day.date())
+        return f"archive: {exc!r}"
+
+
 def _claim_run(runs, day: datetime, now: datetime) -> Dict[str, Any]:
     """This run's record for `day`: a new one, or an earlier attempt's taken over.
 
     One record per archived day, keyed by job and day, so the insert decides between two
-    runs started together. Raises _RunInFlight when another run holds the day.
+    runs started together, and a conditional update between two that take an earlier
+    attempt over. Raises _RunInFlight when another run holds the day.
     """
     run_id = f"{JOB_NAME}:{day:%Y-%m-%d}"
     record = {
         "_id": run_id, "job": JOB_NAME, "day": day, "status": "running", "attempts": 1,
         "first_started_at": now, "started_at": now, "finished_at": None,
-        "archive_done": False, "archived": None, "deleted": None, "error": None,
+        "archive_done": False, "averages_moved_on": False, "archived": None, "deleted": None, "error": None,
     }
     try:
         runs.insert_one(record)
@@ -147,8 +174,12 @@ def _claim_run(runs, day: datetime, now: datetime) -> Dict[str, Any]:
         raise _RunInFlight(
             f"A run for {day:%Y-%m-%d} that started at {earlier['started_at']:%H:%M:%S} UTC is still in flight")
 
+    # Taken over only if the record is still as it was read: of two runs that both read a
+    # failed or dead attempt, the second finds the attempt count moved and stands down.
     restart = {"status": "running", "started_at": now, "finished_at": None, "error": None}
-    runs.update_one({"_id": run_id}, {"$set": restart, "$inc": {"attempts": 1}})
+    as_read = {"_id": run_id, "attempts": earlier["attempts"], "started_at": earlier["started_at"]}
+    if runs.update_one(as_read, {"$set": restart, "$inc": {"attempts": 1}}).matched_count != 1:
+        raise _RunInFlight(f"Another run took the run for {day:%Y-%m-%d} over first")
     return {**earlier, **restart, "attempts": earlier["attempts"] + 1}
 
 

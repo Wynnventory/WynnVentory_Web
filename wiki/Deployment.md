@@ -111,7 +111,12 @@ A step that fails does not stop the ones after it (the listings are deleted even
 
 Each run writes one document to `job_runs`, keyed `archive_tm_items:<archived day>`: `status` (`running`, `done`, `failed`), `started_at`, `finished_at`, `attempts`, `archived`, `deleted` (over all attempts for the day) and `error`. Heroku keeps only a few seconds of this app's logs, so this record is where a failed night shows.
 
-A run that finds the day's record still `running` and younger than 30 minutes does nothing (the scheduler may start a job twice). An older `running` record or a `failed` one is taken over: what the earlier attempt left in the archive for that day is removed and the copy is made again.
+A run that finds the day's record still `running` and younger than 30 minutes does nothing (the scheduler may start a job twice). An older `running` record or a `failed` one is taken over, by a conditional update so that of two runs taking it over only one goes on.
+
+What a taken-over run does about the snapshot depends on how far the earlier attempt got:
+
+- It died while copying (never went on to delete or recalculate): what it left in the archive for that day is removed and the copy is made again.
+- Its snapshot failed and it went on (`averages_moved_on: true`): the snapshot stays lost. The averages are the new day's by then, and copying them would file the new day's prices under the old date. What the failed attempt did write is kept, nothing is added, and every run for that day ends `failed` with an error naming the lost snapshot.
 
 ### Offset Parameter
 

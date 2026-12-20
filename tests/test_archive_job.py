@@ -1,5 +1,6 @@
 import unittest
 from datetime import datetime, timedelta, timezone
+from unittest.mock import patch
 
 from bson import ObjectId
 
@@ -166,7 +167,8 @@ class TestTheSnapshot(ArchiveJobTestCase):
         self.recalculate.assert_not_called()
         self.assertEqual(1, self.runs.find_one({"_id": RUN_ID})["attempts"])
 
-    def test_a_run_after_an_interrupted_one_replaces_the_part_it_left(self):
+    def test_a_run_after_one_that_died_while_copying_replaces_the_part_it_left(self):
+        # Killed during the copy, so it never went on to delete or recalculate.
         died_at = NOW - timedelta(hours=2)
         self.runs.insert_one({"_id": RUN_ID, "job": "archive_tm_items", "day": DAY, "status": "running",
                               "attempts": 1, "first_started_at": died_at, "started_at": died_at,
@@ -183,6 +185,106 @@ class TestTheSnapshot(ArchiveJobTestCase):
         self.assertEqual(["Oak Wood", "Restitution", "Warp"], sorted(doc["name"] for doc in self.snapshot()))
         self.assertEqual(1, len(self.snapshot(DAY - timedelta(days=1))))
         self.assertEqual(2, self.runs.find_one({"_id": RUN_ID})["attempts"])
+
+
+class TestTwoRunsTakingOverTheSameDay(ArchiveJobTestCase):
+    """The first run of a day is decided by its insert. A takeover is decided by a
+    conditional update: of two runs that both read a failed or dead record, both used to
+    go on (review of PR #190), each removing and copying the same day's snapshot."""
+
+    def a_run_that_died_while_copying(self):
+        died_at = NOW - timedelta(hours=2)
+        record = {"_id": RUN_ID, "job": "archive_tm_items", "day": DAY, "status": "running", "attempts": 1,
+                  "first_started_at": died_at, "started_at": died_at, "archive_done": False}
+        self.runs.insert_one(record)
+        return record
+
+    def test_a_run_that_lost_the_takeover_does_nothing(self):
+        self.listings.insert_one(listing(DAY + timedelta(hours=22)))
+        read_before_the_other_run_wrote = dict(self.a_run_that_died_while_copying())
+        # The other run takes the day over first.
+        self.runs.update_one({"_id": RUN_ID}, {"$set": {"started_at": NOW - timedelta(seconds=1)}, "$inc": {"attempts": 1}})
+
+        with patch.object(self.runs, "find_one", return_value=read_before_the_other_run_wrote):
+            self.assertTrue(archive_and_summarize())
+
+        self.assertEqual([], self.archive.docs)
+        self.assertEqual(["2026-12-19"], self.listing_days())
+        self.recalculate.assert_not_called()
+        self.assertEqual(2, self.runs.docs[0]["attempts"])
+
+    def test_a_run_that_wins_the_takeover_goes_on(self):
+        self.a_run_that_died_while_copying()
+
+        self.assertTrue(archive_and_summarize())
+
+        self.assertEqual(3, len(self.snapshot()))
+        self.assertEqual(2, self.runs.docs[0]["attempts"])
+
+
+class TestASnapshotThatWasLost(ArchiveJobTestCase):
+    """A day's snapshot can only be taken while the averages are still that day's.
+
+    A run whose snapshot fails still deletes the day's listings and recalculates, and
+    from then on every save moves the averages into the new day. A later attempt that
+    copied them would file the new day's prices under the old date (review of PR #190:
+    an average of 100 at midnight, 900 by the rerun, archived as yesterday's 900).
+    The snapshot stays lost instead, as the days the old job missed did.
+    """
+
+    def a_run_whose_snapshot_fails(self):
+        self.archive.fail("insert_many", RuntimeError("write refused"), times=1)
+        self.assertFalse(archive_and_summarize())
+
+    def the_new_day_moves_an_average(self):
+        self.averages.docs[0]["p50_price"] = 900
+        self.clock.now.return_value = NOW + timedelta(hours=9)
+
+    def test_a_rerun_does_not_archive_averages_that_have_moved_on(self):
+        self.a_run_whose_snapshot_fails()
+        self.the_new_day_moves_an_average()
+
+        archive_and_summarize()
+
+        self.assertEqual([], self.snapshot())
+
+    def test_a_rerun_reports_the_lost_snapshot_and_the_day_stays_failed(self):
+        self.a_run_whose_snapshot_fails()
+        self.the_new_day_moves_an_average()
+
+        self.assertFalse(archive_and_summarize())
+
+        run = self.runs.find_one({"_id": RUN_ID})
+        self.assertEqual("failed", run["status"])
+        self.assertIn("lost", run["error"])
+        self.assertFalse(run["archive_done"])
+        self.assertEqual(2, run["attempts"])
+
+    def test_a_rerun_still_deletes_and_recalculates(self):
+        self.a_run_whose_snapshot_fails()
+        self.listings.insert_one(listing(DAY + timedelta(hours=5)))
+        self.the_new_day_moves_an_average()
+
+        archive_and_summarize()
+
+        self.assertEqual([], self.listing_days())
+        self.assertEqual(2, self.recalculate.call_count)
+
+    def test_what_the_failed_attempt_did_write_is_kept(self):
+        # Those documents were copied at midnight: they are the day's values for their keys.
+        failed_at = NOW - timedelta(hours=9)
+        self.runs.insert_one({"_id": RUN_ID, "job": "archive_tm_items", "day": DAY, "status": "failed",
+                              "attempts": 1, "first_started_at": failed_at, "started_at": failed_at,
+                              "archive_done": False, "averages_moved_on": True, "deleted": 0})
+        written = [
+            {**average("Restitution"), "timestamp": DAY, "_id": ObjectId.from_datetime(failed_at + timedelta(seconds=5))},
+            {**average("Warp"), "timestamp": DAY, "_id": ObjectId.from_datetime(failed_at + timedelta(seconds=6))},
+        ]
+        self.archive.insert_many(written)
+
+        archive_and_summarize()
+
+        self.assertEqual(written, self.snapshot())
 
 
 class TestTheRunRecord(ArchiveJobTestCase):
