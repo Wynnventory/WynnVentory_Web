@@ -202,6 +202,16 @@ class TestTheRunRecord(ArchiveJobTestCase):
         self.assertEqual(NOW, run["started_at"])
         self.assertIsNone(run["error"])
 
+    def test_a_later_attempt_adds_to_what_the_earlier_ones_deleted(self):
+        # A rerun finds nothing left to delete. The day's record must still say what was deleted.
+        self.listings.insert_many([listing(DAY + timedelta(hours=1)), listing(DAY + timedelta(hours=2))])
+        archive_and_summarize()
+        self.clock.now.return_value = NOW + timedelta(hours=2)
+
+        archive_and_summarize()
+
+        self.assertEqual(2, self.runs.find_one({"_id": RUN_ID})["deleted"])
+
     def test_a_failed_step_is_recorded_and_the_run_reports_failure(self):
         self.archive.fail("insert_many", RuntimeError("over your space quota"))
 

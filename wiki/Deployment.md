@@ -109,7 +109,7 @@ A step that fails does not stop the ones after it (the listings are deleted even
 
 ### Run Records
 
-Each run writes one document to `job_runs`, keyed `archive_tm_items:<archived day>`: `status` (`running`, `done`, `failed`), `started_at`, `finished_at`, `attempts`, `archived`, `deleted` and `error`. Heroku keeps only a few seconds of this app's logs, so this record is where a failed night shows.
+Each run writes one document to `job_runs`, keyed `archive_tm_items:<archived day>`: `status` (`running`, `done`, `failed`), `started_at`, `finished_at`, `attempts`, `archived`, `deleted` (over all attempts for the day) and `error`. Heroku keeps only a few seconds of this app's logs, so this record is where a failed night shows.
 
 A run that finds the day's record still `running` and younger than 30 minutes does nothing (the scheduler may start a job twice). An older `running` record or a `failed` one is taken over: what the earlier attempt left in the archive for that day is removed and the copy is made again.
 

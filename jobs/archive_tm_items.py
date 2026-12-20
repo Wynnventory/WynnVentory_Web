@@ -96,7 +96,8 @@ def archive_and_summarize(offset: int = 0, force_update: bool = False) -> bool:
     try:
         deleted = listings.delete_many({"timestamp": {"$lt": cutoff}}).deleted_count
         logging.info("Deleted %d MARKET_LISTINGS document(s) older than %s.", deleted, cutoff.isoformat())
-        _record(runs, run, {"deleted": deleted})
+        # Over all attempts for the day: a rerun finds nothing left and must not hide what was deleted.
+        _record(runs, run, {"deleted": (run.get("deleted") or 0) + deleted})
     except Exception as exc:
         logging.exception("Deleting the listings older than %s failed.", cutoff.isoformat())
         errors.append(f"delete: {exc!r}")
