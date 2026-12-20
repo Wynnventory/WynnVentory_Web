@@ -11,3 +11,4 @@ class Collection(Enum):
     API_KEYS = "api_keys"
     API_USAGE = "api_usage"
     LOOT_DEBUG = "lootpool_debug_logs"
+    JOB_RUNS = "job_runs"

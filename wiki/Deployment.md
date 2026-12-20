@@ -89,27 +89,35 @@ archive_and_summarize(offset=0, force_update=False)
 
 Given `offset=0` (default, meaning "yesterday"):
 
-1. **Define window:**
-   - `start_date` = yesterday midnight UTC
-   - `end_date` = today midnight UTC
+1. **Define the day and the cutoff:**
+   - the archived day = yesterday midnight UTC
+   - the cutoff = today midnight UTC
 
-2. **Archive:** Copy all `MARKET_AVERAGES` documents into `MARKET_ARCHIVE` with `timestamp = start_date`
-   - Uses `bulk_write()` with `InsertOne` operations
-   - Removes `_id` from source documents so MongoDB generates new ones
+2. **Archive:** Copy the `MARKET_AVERAGES` documents into `MARKET_ARCHIVE` with `timestamp` = the archived day
+   - Written in batches of `ARCHIVE_BATCH_SIZE` (1,000), so memory does not grow with the collection
+   - One document per `(name, tier, shiny)`; removes `_id` so MongoDB generates new ones
+   - Once per day: a second run for the same day does not copy again
 
-3. **Cleanup:** Delete `MARKET_LISTINGS` documents with timestamps in `[start_date, end_date)`
-   - Removes listings that have been summarized into the archive
+3. **Cleanup:** Delete every `MARKET_LISTINGS` document with a timestamp before the cutoff
+   - A cutoff, not one day's window: a night the job missed is cleaned up by the next run
 
-4. **Recalculate:** Call `update_moving_averages_complete()` for remaining listings
-   - Date window: `[start_date + 1 day, end_date + 1 day)`
+4. **Recalculate:** Call `update_moving_averages_complete()` for the listings since the cutoff
+   - Date window: `[cutoff, cutoff + 1 day)`
    - This advances the EMA by one day using the newly created archive entry as the prior
+
+A step that fails does not stop the ones after it (the listings are deleted even when the archive could not be written), and the process then exits with status 1.
+
+### Run Records
+
+Each run writes one document to `job_runs`, keyed `archive_tm_items:<archived day>`: `status` (`running`, `done`, `failed`), `started_at`, `finished_at`, `attempts`, `archived`, `deleted` and `error`. Heroku keeps only a few seconds of this app's logs, so this record is where a failed night shows.
+
+A run that finds the day's record still `running` and younger than 30 minutes does nothing (the scheduler may start a job twice). An older `running` record or a `failed` one is taken over: what the earlier attempt left in the archive for that day is removed and the copy is made again.
 
 ### Offset Parameter
 
-The `offset` parameter shifts the archive window backwards:
-- `offset=0` -- archives yesterday's data (default)
-- `offset=1` -- archives the day before yesterday
-- Useful for backfilling missed days
+The `offset` parameter shifts the archived day and the cutoff backwards:
+- `offset=0` -- archives yesterday, deletes listings from before today (default)
+- `offset=1` -- archives the day before yesterday, deletes listings from before yesterday
 
 ### force_update Parameter
 

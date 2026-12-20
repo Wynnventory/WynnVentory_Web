@@ -63,6 +63,7 @@ Collection.MARKET_AVERAGES  --> current database
 | `raidpool` | `RAID` | Weekly raid pool submissions |
 | `gambit` | `GAMBIT` | Daily raid gambit rotations |
 | `lootpool_debug_logs` | `LOOT_DEBUG` | Debug payloads near pool resets (7-day TTL) |
+| `job_runs` | `JOB_RUNS` | One record per run of the nightly archive job (status, counts, error) |
 
 ### Admin Database
 

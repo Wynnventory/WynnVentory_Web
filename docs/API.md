@@ -1109,8 +1109,8 @@ The `GET /api/trademarket/item/{item_name}/price` endpoint reads from `MARKET_AV
 
 Each night, an archive job runs `jobs/archive_tm_items.py`, which:
 
-1. **Copies** all documents from `MARKET_AVERAGES` into `MARKET_ARCHIVE` with the date timestamp set to the previous day. This creates an immutable daily snapshot of the market state.
-2. **Deletes** listings from `MARKET_LISTINGS` that fall within the archived date window, keeping the live collection lean.
+1. **Copies** the documents from `MARKET_AVERAGES` into `MARKET_ARCHIVE` with the date timestamp set to the previous day. This creates an immutable daily snapshot of the market state.
+2. **Deletes** every listing from `MARKET_LISTINGS` that is older than today's midnight (UTC), keeping the live collection lean. A night the job missed is cleaned up by its next run.
 3. **Recalculates** `MARKET_AVERAGES` using the remaining (more recent) listings, and advances the `average_p50_ema_price` EMA by one day.
 
 The `GET /api/trademarket/history` endpoints read from `MARKET_ARCHIVE`. Data here is available only for days that have already been processed by the archive job. The most recent available archive date is typically yesterday.
