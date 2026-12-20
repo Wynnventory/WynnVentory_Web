@@ -33,7 +33,7 @@ import logging
 import sys
 from collections import Counter
 from datetime import date, datetime, timedelta, timezone
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 from bson import ObjectId
 from pymongo.errors import DuplicateKeyError
@@ -82,14 +82,15 @@ def clean_listings(apply: bool) -> Dict[str, Any]:
     cutoff = _today()
     stale = {"timestamp": {"$lt": cutoff}}
 
-    count = listings.count_documents(stale)
+    # Whether there is anything to do is read from the oldest listing, not from a count
+    # taken beside it: the nightly job, or a second run of this script, may delete in between.
     oldest_doc = listings.find_one(stale, {"timestamp": 1}, sort=[("timestamp", 1)])
-    oldest = oldest_doc["timestamp"] if oldest_doc else None
-    report = {"stale": count, "oldest": oldest, "deleted": 0}
-
-    if not count:
+    if oldest_doc is None:
         logging.info("Listings: none from before %s.", cutoff.date())
-        return report
+        return {"stale": 0, "oldest": None, "deleted": 0}
+    oldest = oldest_doc["timestamp"]
+    count = listings.count_documents(stale)
+    report = {"stale": count, "oldest": oldest, "deleted": 0}
     logging.info("Listings: %d from before %s, the oldest from %s.", count, cutoff.date(), oldest.isoformat())
     if not apply:
         return report
@@ -191,43 +192,47 @@ def clean_archive(apply: bool, since: datetime) -> Dict[str, Any]:
     day = since
 
     while day < today:
-        written_from = ObjectId.from_datetime(day + timedelta(days=1))
-        written_before = ObjectId.from_datetime(day + timedelta(days=2))
-        kept: Dict[tuple, tuple] = {}
-        surplus: List[ObjectId] = []
-        documents = 0
-        cursor = archive.find(
-            {"_id": {"$gte": written_from, "$lt": written_before}, "timestamp": day},
-            {"name": 1, "tier": 1, "shiny": 1, "total_count": 1},
-        )
-        for doc in cursor:
-            documents += 1
-            rank = (doc.get("total_count") or 0, doc["_id"])
-            held = kept.get(_key(doc))
-            if held is None:
-                kept[_key(doc)] = rank
-            elif rank > held:
-                surplus.append(held[1])
-                kept[_key(doc)] = rank
-            else:
-                surplus.append(doc["_id"])
-
+        documents, keys, surplus = _surplus_of_day(archive, day)
         if documents:
-            report["days"][day.date().isoformat()] = {
-                "documents": documents, "keys": len(kept), "to_remove": len(surplus)}
+            report["days"][day.date().isoformat()] = {"documents": documents, "keys": keys, "to_remove": len(surplus)}
             logging.info("Archive: %s holds %d document(s) for %d key(s); %d to remove.",
-                         day.date(), documents, len(kept), len(surplus))
+                         day.date(), documents, keys, len(surplus))
         report["to_remove"] += len(surplus)
-
         if apply:
-            for start in range(0, len(surplus), DELETE_CHUNK):
-                chunk = surplus[start:start + DELETE_CHUNK]
-                report["removed"] += archive.delete_many({"_id": {"$in": chunk}}).deleted_count
+            report["removed"] += _delete_by_id(archive, surplus)
         day += timedelta(days=1)
 
     logging.info("Archive: %d document(s) to remove since %s; removed %d.",
                  report["to_remove"], since.date(), report["removed"])
     return report
+
+
+def _surplus_of_day(archive, day: datetime) -> Tuple[int, int, List[ObjectId]]:
+    """How many documents the nightly job archived under `day`, for how many keys, and the ids beyond one per key."""
+    written_from = ObjectId.from_datetime(day + timedelta(days=1))
+    written_before = ObjectId.from_datetime(day + timedelta(days=2))
+    kept: Dict[tuple, tuple] = {}  # key -> (total_count, _id) of the document that stays
+    surplus: List[ObjectId] = []
+    documents = 0
+    cursor = archive.find(
+        {"_id": {"$gte": written_from, "$lt": written_before}, "timestamp": day},
+        {"name": 1, "tier": 1, "shiny": 1, "total_count": 1},
+    )
+    for doc in cursor:
+        documents += 1
+        rank = (doc.get("total_count") or 0, doc["_id"])
+        held = kept.get(_key(doc))
+        if held is not None:
+            surplus.append(min(held, rank)[1])
+        kept[_key(doc)] = rank if held is None else max(held, rank)
+    return documents, len(kept), surplus
+
+
+def _delete_by_id(collection, ids: List[ObjectId]) -> int:
+    deleted = 0
+    for start in range(0, len(ids), DELETE_CHUNK):
+        deleted += collection.delete_many({"_id": {"$in": ids[start:start + DELETE_CHUNK]}}).deleted_count
+    return deleted
 
 
 # ──────────────────────────────────────────────────────────────────────────────

@@ -3,6 +3,7 @@ import os
 import sys
 import unittest
 from datetime import datetime, timedelta, timezone
+from unittest.mock import patch
 
 from bson import ObjectId
 from pymongo.errors import DuplicateKeyError
@@ -95,6 +96,15 @@ class TestListings(CleanupTestCase):
 
         self.assertEqual(["2026-12-20"], self.listing_days())
         self.assertEqual(3, report["deleted"])
+
+    def test_listings_that_go_while_the_script_looks_are_nothing_to_do(self):
+        # The nightly job, or a second run of this script, can delete them between two reads
+        # (SonarQube on PR #190: the oldest listing was read as None and then used).
+        with patch.object(self.listings, "find_one", return_value=None):
+            report = cleanup.clean_listings(apply=True)
+
+        self.assertEqual({"stale": 0, "oldest": None, "deleted": 0}, report)
+        self.assertEqual(4, len(self.listings.docs))
 
     def test_nothing_stale_is_nothing_to_do(self):
         self.listings.docs = [doc for doc in self.listings.docs if doc["timestamp"] >= TODAY]
