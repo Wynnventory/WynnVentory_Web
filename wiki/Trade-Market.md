@@ -77,7 +77,7 @@ Before recalculating, the worker checks if the existing `MARKET_AVERAGES` docume
 `calculate_listing_averages()` runs a MongoDB aggregation pipeline:
 
 ```
-1. $match      - Filter by name, shiny, tier
+1. $match      - Filter by name, shiny and item type (tiered types also by tier)
 2. $addFields  - Create unitIndex array [0..amount-1]
 3. $unwind     - Expand each unit as a separate data point
 4. $sort       - Sort by listing_price ascending
