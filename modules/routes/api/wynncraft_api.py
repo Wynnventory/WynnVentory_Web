@@ -162,6 +162,15 @@ def get_aspect_by_name(class_name, aspect_name):
     return None
 
 
+@api_request
+def get_loot_pools(level=None):
+    """Fetch Wynncraft's current official lootrun and raid pools."""
+    params = {"level": level} if level is not None else None
+    response = requests.get(f"{BASE_URL}/map/loot-pools", params=params, timeout=10)
+    response.raise_for_status()
+    return response.json()
+
+
 def clean_name(name: str) -> str:
     """Normalize and remove all non-ASCII characters for accurate matching."""
     # Normalize to decomposed form (e.g., é → e + ́)

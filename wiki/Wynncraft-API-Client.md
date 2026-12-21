@@ -4,7 +4,7 @@
 
 ## Overview
 
-The Wynncraft API client is a thin wrapper around the Wynncraft v3 REST API (`https://api.wynncraft.com/v3`). It provides caching and error handling for all outbound API calls.
+The Wynncraft API client is a thin wrapper around the Wynncraft v3 REST API (`https://api.wynncraft.com/v3`). It provides in-memory caching for selected calls and error handling for outbound API calls. Official loot-pool refreshes are deliberately not cached here: their shared cache and refresh lease live in MongoDB.
 
 ## Base URL
 
@@ -36,6 +36,7 @@ class Cache:
 | `search_items()` | 5 minutes | Item search results |
 | `quick_search_item()` | 30 minutes | Single item lookup |
 | `get_aspect_by_name()` | 30 minutes | Aspect data |
+| `get_loot_pools(level)` | None | Official pool fetch; MongoDB service cache prevents per-worker calls |
 
 ### @cached Decorator
 
@@ -56,7 +57,7 @@ Wraps API functions to catch and log:
 - `Timeout` -- request timeout (all requests use a 10-second timeout)
 - General exceptions
 
-On any error, the decorator returns `None` rather than raising, allowing the caller to handle the absence of data gracefully.
+On an API error, the decorator raises `UpstreamError` so callers can distinguish an unavailable upstream from a missing resource.
 
 ## API Functions
 
@@ -101,6 +102,18 @@ GET /aspects/{class_name}
 Fetches all aspects for a class, then extracts the specific aspect by name. Returns `None` if the aspect name isn't found.
 
 Valid class names: `archer`, `warrior`, `mage`, `assassin`, `shaman`
+
+### get_loot_pools(level=None)
+
+```
+GET /map/loot-pools
+```
+
+Fetches the official lootrun camp and raid pools. The optional `level` query
+parameter selects the raid reward preview; the cache service requests level
+120 for the top-level preview. Requests use a 10-second timeout and errors are
+raised as `UpstreamError`. This method has no process-local cache because the
+MongoDB refresh lease coordinates all workers.
 
 ## Unicode Normalization
 

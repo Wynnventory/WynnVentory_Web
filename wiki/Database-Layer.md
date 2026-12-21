@@ -64,6 +64,8 @@ Collection.MARKET_AVERAGES  --> current database
 | `gambit` | `GAMBIT` | Daily raid gambit rotations |
 | `lootpool_debug_logs` | `LOOT_DEBUG` | Debug payloads near pool resets (7-day TTL) |
 | `job_runs` | `JOB_RUNS` | One record per run of the nightly archive job (status, counts, error) |
+| `wynncraft_pools` | `WYNNCRAFT_POOLS` | Official Wynncraft lootrun/raid pool snapshots, one per pool and Wynn week |
+| `wynncraft_pools_sync` | `WYNNCRAFT_POOLS_SYNC` | Singleton MongoDB refresh lease and last refresh status for official pools |
 
 ### Admin Database
 
@@ -73,6 +75,30 @@ Collection.MARKET_AVERAGES  --> current database
 | `api_usage` | `API_USAGE` | Per-key request counters |
 
 ## Document Schemas
+
+### wynncraft_pools
+
+One document per official pool per weekly reset period. Its `_id` is
+`<type>:<internalName>:<year>-W<week>`; refreshing a pool upserts that same
+document while retaining prior weeks as history. `rewards` preserves the
+upstream reward objects.
+
+```json
+{
+    "_id": "CAMP:North:2026-W51",
+    "type": "CAMP",
+    "internalName": "North",
+    "name": "North Pool",
+    "year": 2026,
+    "week": 51,
+    "rewards": [{"name": "Example Reward", "type": "ITEM", "amount": 1}],
+    "timestamp": "2026-12-18T18:30:00Z"
+}
+```
+
+The associated `wynncraft_pools_sync` document uses the fixed `_id`
+`official_loot_pools`, and records `next_refresh_at`, status, timestamps, pool
+count, and the most recent error. The refresh lease is shared by every worker.
 
 ### trademarket_listings
 

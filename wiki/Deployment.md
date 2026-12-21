@@ -1,6 +1,6 @@
 # Deployment
 
-**Sources:** `Procfile`, `modules/gunicorn_config.py`, `jobs/archive_tm_items.py`, `app.py`
+**Sources:** `Procfile`, `modules/gunicorn_config.py`, `jobs/archive_tm_items.py`, `jobs/refresh_wynncraft_pools.py`, `app.py`
 
 ## Production (Heroku + Gunicorn)
 
@@ -127,6 +127,28 @@ The `offset` parameter shifts the archived day and the cutoff backwards:
 ### force_update Parameter
 
 When `True`, bypasses the staleness check in `update_moving_averages()` and recalculates all items regardless of whether their listings have changed.
+
+## Official Wynncraft Pool Refresh
+
+**Source:** `jobs/refresh_wynncraft_pools.py`
+
+Run the job from an external scheduler (for example Heroku Scheduler):
+
+```bash
+python -m jobs.refresh_wynncraft_pools
+```
+
+It fetches the official lootrun camp and raid pools from
+`GET /v3/map/loot-pools` and upserts the current week's pool documents into
+MongoDB. A singleton MongoDB lease limits the request rate across all workers
+and job runs: successful refreshes are due every five minutes, while failed
+attempts can retry no sooner than one minute later. The job exits with status
+1 when a due refresh fails; a call that finds another worker holding the lease
+exits successfully without making an upstream request.
+
+The service's `get_current_pools()` read method can refresh and serve the latest
+MongoDB snapshot, but existing crowdsourced pool routes are not switched to this
+cache by this change. Schedule the job to populate the official cache.
 
 ## Environment Variables
 
