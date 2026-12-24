@@ -1,5 +1,6 @@
 import unittest
 from datetime import datetime, timezone
+from pathlib import Path
 
 from modules.services.wynncraft_pool_converter import (
     ItemIndex,
@@ -7,6 +8,7 @@ from modules.services.wynncraft_pool_converter import (
     rewards_fingerprint,
 )
 
+ICONS_DIR = Path(__file__).parent.parent / "modules/routes/web/static/icons/wynn_icons"
 NOW = datetime(2026, 12, 24, 12, 0, tzinfo=timezone.utc)
 
 
@@ -162,11 +164,18 @@ class TestRewardsWithoutItemData(unittest.TestCase):
                                         "charm.corruption"),
             "Ability Shard": ("Ability Shard", "AbilityShardItem", "AbilityShard", None, "Common",
                               "misc.abilityShard"),
-            "MOUNT_FOOD heartyKibble2": ("Hearty Kibble", "MountFoodItem", "MountFood", 2, "Common", None),
-            "MOUNT_FOOD goldenBlend": ("Golden Blend", "MountFoodItem", "MountFood", None, "Common", None),
+            "MOUNT_FOOD heartyKibble2": ("Hearty Kibble", "MountFoodItem", "MountFood", 2, "Common",
+                                         "mount.heartyKibble"),
+            "MOUNT_FOOD goldenBlend": ("Golden Blend", "MountFoodItem", "MountFood", None, "Common",
+                                       "mount.goldenBlend"),
             "GROOT IngredientBag1": ("Grootslang Ingredient Bag", "IngredientBagItem", "IngredientBag", 1,
-                                     "Common", None),
-            "FRUMA RiftModeTrinket": ("Rift Mode Trinket", "TrinketItem", "Trinket", None, "Common", None),
+                                     "Common", "pouch.crafterVaried"),
+            "ORPH IngredientBag2": ("Orphion Ingredient Bag", "IngredientBagItem", "IngredientBag", 2,
+                                    "Common", "pouch.crafterPacked"),
+            "FRUMA IngredientBag3": ("Fruma Ingredient Bag", "IngredientBagItem", "IngredientBag", 3,
+                                     "Common", "pouch.crafterStuffed"),
+            "FRUMA RiftModeTrinket": ("Rift Mode Trinket", "TrinketItem", "Trinket", None, "Common",
+                                      "misc.trinket"),
         }
         for upstream, (name, item_type, subtype, tier, rarity, icon_value) in cases.items():
             with self.subTest(upstream=upstream):
@@ -175,6 +184,10 @@ class TestRewardsWithoutItemData(unittest.TestCase):
                     "itemType": item_type, "type": subtype, "tier": tier,
                     "icon": {"format": "attribute", "value": icon_value} if icon_value else None,
                 }, convert(upstream, amount=7))
+                self.assertTrue((ICONS_DIR / f"{icon_value}.webp").is_file(), f"no icon file for {icon_value}")
+
+    def test_an_ingredient_bag_of_an_unknown_tier_has_no_icon(self):
+        self.assertIsNone(convert("GROOT IngredientBag9")["icon"])
 
     def test_an_unknown_reward_is_kept_and_logged(self):
         with self.assertLogs("modules.services.wynncraft_pool_converter", "WARNING") as logs:

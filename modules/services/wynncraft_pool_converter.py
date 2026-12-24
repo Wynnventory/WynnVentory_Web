@@ -15,7 +15,7 @@ logger = logging.getLogger(__name__)
 
 # Part of every fingerprint: raise it when the conversion changes, so pools that
 # are already stored get converted again.
-CONVERTER_VERSION = 1
+CONVERTER_VERSION = 2
 
 POOL_TYPES = {"CAMP": "LOOTRUN", "RAID": "RAID"}
 
@@ -48,6 +48,9 @@ INGREDIENT_BAG_RAIDS = {
     "NAMELESS": "Nameless",
     "FRUMA": "Fruma",
 }
+
+# The game calls these bags Varied (Unique), Packed (Rare) and Stuffed (Legendary).
+INGREDIENT_BAG_ICONS = {1: "pouch.crafterVaried", 2: "pouch.crafterPacked", 3: "pouch.crafterStuffed"}
 
 # Rewards without item data that have one fixed name:
 # upstream name -> (name, itemType, type, rarity, icon)
@@ -224,12 +227,15 @@ def _from_name(name: str) -> Optional[dict]:
         icon = "dungeon.keyBroken" if name.startswith("Broken") else "dungeon.key"
         return _named(name, "DungeonKeyItem", subtype, icon)
     if match := _MOUNT_FOOD.fullmatch(name):
-        return _named(_split_camel_case(match[1]), "MountFoodItem", "MountFood", tier=_tier(match[2]))
+        return _named(_split_camel_case(match[1]), "MountFoodItem", "MountFood", f"mount.{match[1]}",
+                      _tier(match[2]))
     if match := _INGREDIENT_BAG.fullmatch(name):
         raid = INGREDIENT_BAG_RAIDS.get(match[1], match[1].capitalize())
-        return _named(f"{raid} Ingredient Bag", "IngredientBagItem", "IngredientBag", tier=_tier(match[2]))
+        tier = _tier(match[2])
+        return _named(f"{raid} Ingredient Bag", "IngredientBagItem", "IngredientBag",
+                      INGREDIENT_BAG_ICONS.get(tier), tier)
     if match := _TRINKET.fullmatch(name):
-        return _named(_split_camel_case(match[1]), "TrinketItem", "Trinket")
+        return _named(_split_camel_case(match[1]), "TrinketItem", "Trinket", "misc.trinket")
     return None
 
 

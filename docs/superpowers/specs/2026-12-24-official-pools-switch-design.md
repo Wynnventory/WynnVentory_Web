@@ -78,9 +78,9 @@ Rewards with no item data (rarity `Common` unless noted):
 | `Liquified Emerald` | `Liquid Emerald` | `EmeraldItem` / `LIQUID_EMERALD` | - | `emerald.liquidEmerald` |
 | `Charm of the Corruption` | same (Fabled) | `CharmItem` / `CHARM` | - | `charm.corruption` |
 | `Ability Shard` | same | `AbilityShardItem` / `AbilityShard` | - | `misc.abilityShard` |
-| `MOUNT_FOOD heartyKibble2` | `Hearty Kibble` | `MountFoodItem` / `MountFood` | 2 | none |
-| `GROOT IngredientBag1` | `Grootslang Ingredient Bag` | `IngredientBagItem` / `IngredientBag` | 1 | none |
-| `FRUMA RiftModeTrinket` | `Rift Mode Trinket` | `TrinketItem` / `Trinket` | - | none |
+| `MOUNT_FOOD heartyKibble2` | `Hearty Kibble` | `MountFoodItem` / `MountFood` | 2 | `mount.heartyKibble` |
+| `GROOT IngredientBag1` | `Grootslang Ingredient Bag` | `IngredientBagItem` / `IngredientBag` | 1 | `pouch.crafterVaried` (2 `crafterPacked`, 3 `crafterStuffed`) |
+| `FRUMA RiftModeTrinket` | `Rift Mode Trinket` | `TrinketItem` / `Trinket` | - | `misc.trinket` |
 
 Anything else is kept with its upstream name and `itemType` `UnknownItem`, and logged.
 

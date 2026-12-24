@@ -61,6 +61,13 @@ BASIC_MAP = {
     "basic_wood_gold": "basicWoodGold",
 }
 
+# Accessories the API names differently than their texture file
+ACCESSORY_ALIASES = {
+    "necklace.cross": "necklace.basicCross",
+    "necklace.broach": "necklace.basicBroach",
+    "ring.wedding": "ring.basicWedding",
+}
+
 SKIP_DIRS = {"gui", "jigsaw", "signage", "housing", "prop", "spell", "loot"}
 
 # Charms have no texture directory; they are model-defined (see extract_charms).
@@ -335,7 +342,10 @@ def extract_accessories(src: Path, out: Path, dry_run: bool, skip_existing: bool
             stats.warnings += 1
             continue
         acc_type, variant = m.groups()
-        process_group(layers, out / f"{acc_type}.{variant}.webp", dry_run, skip_existing)
+        name = f"{acc_type}.{variant}"
+        process_group(layers, out / f"{name}.webp", dry_run, skip_existing)
+        if name in ACCESSORY_ALIASES:
+            process_group(layers, out / f"{ACCESSORY_ALIASES[name]}.webp", dry_run, skip_existing)
 
 
 # ---------------------------------------------------------------------------
@@ -481,6 +491,22 @@ def extract_generic(src: Path, out: Path, category: str, dry_run: bool,
     for base_name, layers in groups.items():
         attr = snake_to_camel(base_name)
         process_group(layers, out / f"{prefix}.{attr}.webp", dry_run, skip_existing)
+
+
+# ---------------------------------------------------------------------------
+# Pool rewards that are not in the item database
+# ---------------------------------------------------------------------------
+
+def extract_pool_rewards(src: Path, out: Path, dry_run: bool, skip_existing: bool):
+    print("\n== Pool rewards ==")
+
+    for png in collect_pngs(src / "mount" / "kibble"):
+        process_group([png], out / f"mount.{snake_to_camel(png.stem)}.webp", dry_run, skip_existing)
+
+    # Trinkets have no texture of their own here; this is the game's category icon.
+    trinket = src / "gui" / "store" / "list" / "trinket.png"
+    if trinket.exists():
+        process_group([trinket], out / "misc.trinket.webp", dry_run, skip_existing)
 
 
 # ---------------------------------------------------------------------------
@@ -771,6 +797,8 @@ def extract_all(src: Path, out: Path, vanilla: Path, dry_run: bool,
 
     for cat in GENERIC_CATEGORIES:
         extract_generic(src, out, cat, dry_run, skip_existing)
+
+    extract_pool_rewards(src, out, dry_run, skip_existing)
 
     stats.summary()
 
