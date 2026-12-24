@@ -398,7 +398,8 @@ background-color: var(--bs-body-bg);
 
 .amount {
     display: inline-block;
-    width: 30px; /* Adjust the width as needed */
+    min-width: 2.3em; /* Fits three digits, so the names line up */
+    white-space: nowrap;
     text-align: right;
 }
 
