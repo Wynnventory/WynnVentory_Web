@@ -2,7 +2,7 @@ import unittest
 from datetime import datetime, timedelta, timezone
 from unittest.mock import MagicMock, patch
 
-from modules.repositories.raidpool_repo import fetch_raidpool, save, save_gambits
+from modules.repositories.raidpool_repo import fetch_raidpool, save_gambits
 from tests.test_base import BaseTestCase
 
 
@@ -22,8 +22,6 @@ class TestRaidpoolRepo(BaseTestCase):
 
         # Create mocks
         self.mock_collection = self.setup_collection_mock('modules.repositories.raidpool_repo')
-        self.mock_repo_save = self.create_patch('modules.repositories.raidpool_repo._repo.save')
-
         self.mock_get_gambit_day = self.create_patch('modules.repositories.raidpool_repo.get_current_gambit_day')
         self.mock_get_gambit_day.return_value = (self.previous_reset, self.next_reset)
 
@@ -110,21 +108,6 @@ class TestRaidpoolRepo(BaseTestCase):
     def verify_insert_one(self, expected_doc):
         """Verify that insert_one was called with the correct document."""
         self.mock_collection.insert_one.assert_called_once_with(expected_doc)
-
-    def test_save(self):
-        """Test the save function."""
-        # Create a test pool
-        test_pool = {
-            "region": "US",
-            "items": [{"name": "Item1", "amount": 1}],
-            "timestamp": "2025-05-08T12:00:00Z"
-        }
-
-        # Call the save function
-        save(test_pool)
-
-        # Verify _repo.save was called with the correct argument
-        self.mock_repo_save.assert_called_once_with(test_pool)
 
     def test_save_gambits_new(self):
         """Test saving new gambits (no existing document)."""

@@ -34,9 +34,8 @@ Located in `modules/__init__.py`, this function:
 3. **Registers API blueprints** (item, aspect, lootpool, raidpool, market) with:
    - `require_api_key` as a `before_request` hook
    - `record_api_usage` as an `after_request` hook
-4. **Creates database indexes** via `ensure_debug_indexes()` (TTL index on debug logs)
-5. **Registers template filters**: `emerald_format`, `last_updated`, `to_roman`
-6. **Registers 404 handler** that redirects to the web index
+4. **Registers template filters**: `emerald_format`, `last_updated`, `to_roman`
+5. **Registers 404 handler** that redirects to the web index
 
 ### Side Effects on Import
 
@@ -80,7 +79,7 @@ Endpoints decorated with `@require_scope('scope:name')` verify the required scop
 
 The route handler delegates to the service layer, which validates data and either:
 - **Reads**: queries the repository layer directly and returns results
-- **Writes**: enqueues a `CollectionRequest` for background processing
+- **Writes**: market listings and gambits enqueue a `CollectionRequest` for background processing. Official pools are fetched separately by the scheduled cache refresh job; the pool submit routes no longer exist.
 
 ### 4. Usage Recording (after_request)
 

@@ -108,21 +108,6 @@ def get_lootpool_week_for_timestamp(
 
     return wynn_year, wynn_week
 
-def get_current_gambit_day(now: Optional[datetime] = None) -> tuple[datetime, datetime]:
-    reset_hour = raid_reset_hour  # 18:00 (6 PM) UTC
-    now = parse_utc_timestamp(now or datetime.now(UTC))
-
-    reset_today = now.replace(hour=reset_hour, minute=0, second=0, microsecond=0)
-
-    if now >= reset_today:  # past today's reset => next reset tomorrow
-        previous_reset = reset_today
-        next_reset = reset_today + timedelta(days=1)
-    else:  # before today's reset
-        next_reset = reset_today
-        previous_reset = reset_today - timedelta(days=1)
-
-    return previous_reset, next_reset
-
 
 def get_week_range(
         reset_day: int,
@@ -140,7 +125,6 @@ def get_week_range(
         tzinfo=UTC
     )
 
-    # If today is reset day but current time is before reset time, subtract a week
     if days_since_reset_day == 0 and now_dt < last_reset:
         last_reset -= timedelta(days=7)
 
@@ -148,34 +132,25 @@ def get_week_range(
     return last_reset, next_reset
 
 
-def is_in_reset_window(pool_type: Collection, margin_minutes: int = 10) -> bool:
-    # """Return True if now is within margin_minutes before or after the next loot/raid reset."""
-    now = datetime.now(UTC)
-    if pool_type == Collection.LOOT:
-        _, next_reset = get_week_range(reset_day=4, reset_hour=loot_reset_hour)
-    elif pool_type == Collection.RAID:
-        _, next_reset = get_week_range(reset_day=4, reset_hour=raid_reset_hour)
-    else:
-        return False
-    margin = timedelta(minutes=margin_minutes)
-    return (next_reset - margin) <= now <= (next_reset + margin)
+def get_current_gambit_day(now: Optional[datetime] = None) -> tuple[datetime, datetime]:
+    reset_hour = raid_reset_hour  # 18:00 (6 PM) UTC
+    now = parse_utc_timestamp(now or datetime.now(UTC))
+
+    reset_today = now.replace(hour=reset_hour, minute=0, second=0, microsecond=0)
+
+    if now >= reset_today:  # past today's reset => next reset tomorrow
+        previous_reset = reset_today
+        next_reset = reset_today + timedelta(days=1)
+    else:  # before today's reset
+        next_reset = reset_today
+        previous_reset = reset_today - timedelta(days=1)
+
+    return previous_reset, next_reset
 
 
 def is_time_valid(pool_type: Collection, time_value: Union[str, int, float, datetime]) -> bool:
     """Check if the provided timestamp belongs to the current Wynncraft period (UTC-aware)."""
     time_dt = parse_utc_timestamp(time_value)
-
-    if pool_type == Collection.RAID:
-        reset_day = 4  # Friday
-        reset_hour = raid_reset_hour # 18:00 (6 PM) UTC
-        week_start, week_end = get_week_range(reset_day, reset_hour)
-        return week_start <= time_dt < week_end
-
-    if pool_type == Collection.LOOT:
-        reset_day = 4  # Friday
-        reset_hour = loot_reset_hour  # 19:00 (8 PM) UTC
-        week_start, week_end = get_week_range(reset_day, reset_hour)
-        return week_start <= time_dt < week_end
 
     if pool_type == Collection.GAMBIT:
         previous_reset, next_reset = get_current_gambit_day()

@@ -92,7 +92,9 @@ class TestPoolLists(PoolsTestBase):
         self.assertEqual(item['subtype'], 'bow')
         self.assertEqual(item['rarity'], 'mythic')
         self.assertTrue(item['shiny'])
-        self.assertEqual(item['shiny_stat'], {'statType': 'raidsCompleted'})
+        # Wynncraft does not publish the tracked stat, so pools never carry one,
+        # not even weeks stored before the switch to the official data.
+        self.assertNotIn('shiny_stat', item)
         self.assertNotIn('shinyStat', item)
 
     def test_page_size_above_pool_cap_is_a_400(self):

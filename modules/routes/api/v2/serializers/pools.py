@@ -20,7 +20,6 @@ def _serialize_pool_item(item):
         'subtype': subtype_from_storage(item.get('subtype') or item.get('type')),
         'tier': item.get('tier'),
         'shiny': bool(item.get('shiny')),
-        'shiny_stat': item.get('shinyStat'),
         'icon': item.get('icon'),
     }
 

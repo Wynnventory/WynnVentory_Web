@@ -24,7 +24,7 @@ import traceback
 
 from modules.models.collection_types import Collection
 from modules.models.collection_request import CollectionRequest
-from modules.repositories import market_repo, lootpool_repo, raidpool_repo
+from modules.repositories import market_repo, raidpool_repo
 from modules.repositories.usage_repo import UsageRepository
 
 # ─── INTERNAL QUEUE & REPO MAPPING ─────────────────────────────────────────────
@@ -69,10 +69,6 @@ def _worker_loop():
                 if items_to_process:
                     if collection_type == Collection.MARKET_LISTINGS:
                         market_repo.save(items_to_process)
-                    elif collection_type == Collection.LOOT:
-                        lootpool_repo.save(items_to_process)
-                    elif collection_type == Collection.RAID:
-                        raidpool_repo.save(items_to_process)
                     elif collection_type == Collection.GAMBIT:
                         raidpool_repo.save_gambits(items_to_process)
                     elif collection_type == Collection.API_USAGE:
@@ -112,7 +108,7 @@ def enqueue(request: CollectionRequest):
 
     Args:
         request (CollectionRequest): A CollectionRequest object containing:
-            - type: The type of collection (MARKET, LOOT, RAID, API_USAGE)
+            - type: The type of collection (MARKET_LISTINGS, GAMBIT, API_USAGE)
             - items: A list of items to be processed
     """
     _request_queue.put(request)

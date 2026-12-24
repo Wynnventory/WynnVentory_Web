@@ -5,7 +5,7 @@
 > the standardized **[API v2](API_V2.md)** (`/api/v2/...`) — see the
 > [migration guide](API_V2_MIGRATION.md).
 
-WynnVentory is a data aggregation service for the Wynncraft MMORPG. It collects trade market listings, loot pools, and raid pools submitted by the WynnVentory game mod, computes price statistics, and exposes all data through a REST API.
+WynnVentory is a data aggregation service for the Wynncraft MMORPG. It collects trade market listings and raid gambits from the WynnVentory game mod, caches official lootrun and raid pools from Wynncraft, computes price statistics, and exposes data through a REST API.
 
 > **Timestamp format note:** v1 responses serialize datetimes in RFC 1123
 > HTTP-date format (`"Fri, 14 Mar 2026 12:00:00 GMT"`), not ISO-8601 as some
@@ -39,13 +39,11 @@ WynnVentory is a data aggregation service for the Wynncraft MMORPG. It collects 
 9. [Aspects](#aspects)
    - [GET /api/aspect/{class_name}/{aspect_name}](#get-apiaspectclass_nameaspect_name)
 10. [Loot Pool](#loot-pool)
-    - [POST /api/lootpool/items](#post-apilootpoolitems)
     - [GET /api/lootpool/items](#get-apilootpoolitems)
     - [GET /api/lootpool/current](#get-apilootpoolcurrent)
     - [GET /api/lootpool/all](#get-apilootpoolall)
     - [GET /api/lootpool/{year}/{week}](#get-apilootpoolyearweek)
 11. [Raid Pool](#raid-pool)
-    - [POST /api/raidpool/items](#post-apiraidpoolitems)
     - [GET /api/raidpool/items](#get-apiraidpoolitems)
     - [GET /api/raidpool/current](#get-apiraidpoolcurrent)
     - [GET /api/raidpool/all](#get-apiraidpoolall)
@@ -100,9 +98,8 @@ The server hashes the provided token with SHA-256 and looks it up in the databas
 | `write:market` | Submit trade market listings |
 | `read:market` | Read live market listings and price statistics |
 | `read:market_archive` | Read historical (archived) price data |
-| `write:lootpool` | Submit loot pool data |
 | `read:lootpool` | Read loot pool data |
-| `write:raidpool` | Submit raid pool data |
+| `write:raidpool` | Submit raid gambits |
 | `read:raidpool` | Read raid pool data |
 
 A key may hold any combination of scopes. Scoped keys are created server-side via the `scripts/create_api_key.py` utility.
@@ -760,38 +757,7 @@ curl "https://wynnventory.com/api/aspect/archer/Arrow%20Shield"
 
 ## Loot Pool
 
-The loot pool represents items available in Wynncraft's weekly loot pools. A new pool is active each ISO week. Submissions are made by the game mod and processed server-side.
-
-### POST /api/lootpool/items
-
-Submit loot pool data from the game mod for the current week.
-
-**Auth:** `write:lootpool` scope required. The Mod Key is also accepted on this endpoint.
-
-**Request body:** `application/json` — Raw pool payload as produced by the game mod.
-
-**Success response:** `200 OK`
-
-```json
-{ "message": "Items received successfully" }
-```
-
-**Error responses:**
-
-| Status | Body | Cause |
-|--------|------|-------|
-| `400` | `{ "message": "No items provided" }` | Empty request body |
-| `400` | `{ "error": "Validation error while processing items" }` | Validation failure |
-| `500` | `{ "error": "Internal server error" }` | Unexpected failure |
-
-**Example curl:**
-
-```bash
-curl -X POST "https://wynnventory.com/api/lootpool/items" \
-  -H "Authorization: Api-Key YOUR_KEY" \
-  -H "Content-Type: application/json" \
-  -d '{ ... }'
-```
+The loot pool represents items available in Wynncraft's weekly lootrun pools. The data comes from Wynncraft's official API; weeks stored before the switch were submitted by players. Items carry a `shiny` flag but no `shinyStat`, because Wynncraft does not publish which stat a shiny tracks.
 
 ---
 
@@ -892,30 +858,7 @@ curl "https://wynnventory.com/api/lootpool/2026/11" \
 
 ## Raid Pool
 
-The raid pool represents items and gambits available in Wynncraft's weekly raid rotations. The structure mirrors the loot pool API with the same week-based organization, plus additional gambit endpoints.
-
-### POST /api/raidpool/items
-
-Submit raid pool data from the game mod for the current week.
-
-**Auth:** `write:raidpool` scope required. The Mod Key is also accepted on this endpoint.
-
-**Request body:** `application/json` — Raw pool payload as produced by the game mod.
-
-**Success response:** `200 OK`
-
-```json
-{ "message": "Items received successfully" }
-```
-
-**Example curl:**
-
-```bash
-curl -X POST "https://wynnventory.com/api/raidpool/items" \
-  -H "Authorization: Api-Key YOUR_KEY" \
-  -H "Content-Type: application/json" \
-  -d '{ ... }'
-```
+The raid pool represents items available in Wynncraft's weekly raid rotations, alongside daily gambit endpoints. Pool data comes from Wynncraft's official API; weeks stored before the switch were submitted by players. Gambits remain crowd-sourced because the official API does not publish them.
 
 ---
 
@@ -1139,7 +1082,7 @@ MARKET_LISTINGS  <---> MARKET_AVERAGES  (live moving averages, intraday updates)
 
 ### Pool Data Flow
 
-Loot pool and raid pool data follow a simpler flow. The mod submits a raw payload for the current ISO week via the `POST` endpoints. The data is stored as-is and then retrieved via the `GET` endpoints either in its raw form (`/current`, `/{year}/{week}`) or after server-side processing into a structured format (`/items`). Pools rotate on a weekly basis; the server determines the current week using ISO week numbering, with loot pools and raid pools potentially using different week-offset logic.
+The scheduled refresh job fetches the lootrun and raid pools from Wynncraft's official API, adds item data and writes them to the collections that `/api/lootpool/*` and `/api/raidpool/*` read. Raid gambits continue to be submitted through `/api/raidpool/gambits`.
 
 ---
 

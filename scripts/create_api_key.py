@@ -9,7 +9,6 @@ OWNER = "name"
 DESCRIPTION = "description"
 SCOPES = [
     "read:lootpool",
-    # "write:lootpool",
     "read:raidpool",
     # "write:raidpool",
     "read:market",

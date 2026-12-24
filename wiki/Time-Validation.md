@@ -4,7 +4,7 @@
 
 ## Overview
 
-Time validation is critical to the WynnVentory backend because Wynncraft game events operate on strict UTC-based reset schedules. The system must correctly determine which week/day a submission belongs to, reject stale data, and identify reset windows.
+Time calculations support Wynncraft's strict UTC reset schedules. Pool reset times determine the current week for the pool read routes and the pool refresh job; timestamp validation is retained for gambit submissions only.
 
 ## Reset Schedules
 
@@ -14,7 +14,7 @@ Time validation is critical to the WynnVentory backend because Wynncraft game ev
 | **Loot pool** | Friday | 19:00 | Weekly |
 | **Gambits** | Daily | 18:00 | Daily |
 
-Note that raid and loot pools reset on the same day but at different hours. This one-hour difference is important for correctly assigning submissions to weeks.
+Note that raid and loot pools reset on the same day but at different hours. This difference is used when assigning pools to weeks and displaying the next reset on the website.
 
 ## Timestamp Parsing
 
@@ -81,16 +81,7 @@ Else:
     next     = today 18:00
 ```
 
-## Week Range
-
-### get_week_range(reset_day, reset_hour, now=None)
-
-Returns `(last_reset, next_reset)` as UTC datetimes for any pool type:
-
-1. Find the most recent occurrence of `reset_day`
-2. Set time to `reset_hour:00:00`
-3. If today is reset day but before reset time, subtract 7 days
-4. `next_reset = last_reset + 7 days`
+Pool week helpers use these reset hours to assign timestamps to a week. `get_week_range()` remains in use by the loot and raid web pages to display the next reset; only the reset-window debug check was removed with the pool submission flow.
 
 ## Time Validation Functions
 
@@ -100,19 +91,9 @@ Validates that a timestamp falls within the current period for a given pool type
 
 | Pool Type | Valid Window |
 |-----------|-------------|
-| `RAID` | `[last_raid_reset, next_raid_reset)` |
-| `LOOT` | `[last_loot_reset, next_loot_reset)` |
 | `GAMBIT` | `[previous_gambit_reset, next_gambit_reset)` |
 
-Used during submission to reject items with timestamps from previous weeks/days.
-
-### is_in_reset_window(pool_type, margin_minutes=10)
-
-Returns `True` if the current time is within `margin_minutes` before or after the next reset. Used to trigger debug payload logging near reset boundaries.
-
-```
-[next_reset - 10min, next_reset + 10min]
-```
+Used to reject gambit entries with timestamps outside the current daily window. Pool submission timestamp validation and reset-window debug logging are no longer part of the application.
 
 ## Constants
 

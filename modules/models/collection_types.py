@@ -10,7 +10,6 @@ class Collection(Enum):
     GAMBIT = "gambit"
     API_KEYS = "api_keys"
     API_USAGE = "api_usage"
-    LOOT_DEBUG = "lootpool_debug_logs"
     JOB_RUNS = "job_runs"
     WYNNCRAFT_POOLS = "wynncraft_pools"
     WYNNCRAFT_POOLS_SYNC = "wynncraft_pools_sync"

@@ -138,17 +138,19 @@ Run the job from an external scheduler (for example Heroku Scheduler):
 python -m jobs.refresh_wynncraft_pools
 ```
 
-It fetches the official lootrun camp and raid pools from
-`GET /v3/map/loot-pools` and upserts the current week's pool documents into
-MongoDB. A singleton MongoDB lease limits the request rate across all workers
-and job runs: successful refreshes are due every five minutes, while failed
-attempts can retry no sooner than one minute later. The job exits with status
-1 when a due refresh fails; a call that finds another worker holding the lease
-exits successfully without making an upstream request.
+**This job must be scheduled in every environment.** It is the only writer of
+pool data: without it, the pool endpoints and pages are empty after the next
+weekly reset. Every 10 minutes is enough; new pools then appear within about 10
+minutes of a reset. Run it once by hand after the first deployment.
 
-The service's `get_current_pools()` read method can refresh and serve the latest
-MongoDB snapshot, but existing crowdsourced pool routes are not switched to this
-cache by this change. Schedule the job to populate the official cache.
+It fetches the official lootrun and raid pools from `GET /v3/map/loot-pools` and
+updates the `lootpool` and `raidpool` collections. When rewards changed it also
+downloads Wynncraft's item data (6 requests, about 6 MB). A MongoDB lease keeps
+runs apart: after a success the next refresh is due in five minutes, after a
+failure in one minute. The job exits with status 1 when a due refresh fails, and
+with 0 when another run holds the lease.
+
+See [Loot Pool](Loot-Pool.md#data-source) for how rewards are converted.
 
 ## Environment Variables
 

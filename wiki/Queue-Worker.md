@@ -4,7 +4,7 @@
 
 ## Overview
 
-The queue worker is a single background daemon thread that processes all write operations asynchronously. It decouples HTTP request handling from database writes, ensuring fast response times for the API.
+The queue worker is a single background daemon thread that processes market listing and gambit writes asynchronously, along with API usage updates. It decouples HTTP request handling from database writes, ensuring fast response times for the API; official pool cache refreshes run separately.
 
 ## Architecture
 
@@ -20,7 +20,7 @@ HTTP Handler
      | _worker_loop() [daemon thread]
      v
 +------------------+
-|   Repository     |  market_repo, lootpool_repo, raidpool_repo, usage_repo
+|   Repository     |  market_repo, raidpool_repo (gambits), usage_repo
 +------------------+
      |
      v
@@ -46,8 +46,6 @@ The worker dispatches to the appropriate repository based on the collection type
 | Collection Type | Repository Call |
 |----------------|----------------|
 | `MARKET_LISTINGS` | `market_repo.save(items)` |
-| `LOOT` | `lootpool_repo.save(items)` |
-| `RAID` | `raidpool_repo.save(items)` |
 | `GAMBIT` | `raidpool_repo.save_gambits(items)` |
 | `API_USAGE` | `_usage_repo.save(items)` |
 
@@ -65,8 +63,6 @@ while True:
     # Dispatch to appropriate repository
     if request.type == Collection.MARKET_LISTINGS:
         market_repo.save(request.items)
-    elif request.type == Collection.LOOT:
-        lootpool_repo.save(request.items)
     # ... etc
 
     _request_queue.task_done()
@@ -77,6 +73,7 @@ Key behaviors:
 - **Error isolation** -- exceptions during processing are logged but don't crash the worker
 - **Task tracking** -- `task_done()` is called after every item, even on failure
 - **Logging** -- queue size and item counts are logged for each non-usage operation
+- Pool requests of type `LOOT` or `RAID` are no longer dispatched or persisted; the official pool cache is refreshed separately from the queue
 
 ## Thread Safety
 

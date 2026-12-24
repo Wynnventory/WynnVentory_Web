@@ -104,7 +104,7 @@
                                      alt="{{ item.name }} icon"
                                      class="item-icon">
                             {% else %}
-                                <span class="sprite bg-{{ item.type|lower }}"></span>
+                                <span class="item-icon"></span>
                             {% endif %}
                             {% if item.rarity == 'Common' and not item.type == "Tome" or item.type == 'CorkianAmplifier' %}
                                 <span class="{{ item.rarity }}" style="pointer-events: none;">

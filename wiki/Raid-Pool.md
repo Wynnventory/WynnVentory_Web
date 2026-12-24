@@ -1,10 +1,10 @@
 # Raid Pool
 
-**Sources:** `modules/routes/api/raidpool.py`, `modules/routes/api/base_pool_blueprint.py`, `modules/services/raidpool_service.py`, `modules/services/base_pool_service.py`, `modules/repositories/raidpool_repo.py`
+**Sources:** `modules/routes/api/raidpool.py`, `modules/routes/api/base_pool_blueprint.py`, `modules/services/raidpool_service.py`, `modules/services/base_pool_service.py`, `modules/services/wynncraft_pool_service.py`, `modules/services/wynncraft_pool_converter.py`, `modules/repositories/raidpool_repo.py`, `modules/repositories/wynncraft_pool_repo.py`
 
 ## Overview
 
-The raid pool system tracks weekly raid item drops and daily gambit (boss) rotations. Raid pools reset every **Friday at 18:00 UTC** -- one hour before loot pools. Gambits reset **daily at 18:00 UTC**.
+Raid pools come from Wynncraft's official API and reset every **Friday at 18:00 UTC**. A scheduled job writes them to the `raidpool` collection, which all endpoints and the `/raid` page read. Gambits remain crowd-sourced and reset **daily at 18:00 UTC**.
 
 ## Endpoints
 
@@ -12,7 +12,6 @@ The raid pool system tracks weekly raid item drops and daily gambit (boss) rotat
 
 | Method | Path | Auth | Description |
 |--------|------|------|-------------|
-| POST | `/api/raidpool/items` | `write:raidpool` + mod | Submit raid pool data |
 | GET | `/api/raidpool/items` | `read:raidpool` | Processed current week items |
 | GET | `/api/raidpool/current` | `read:raidpool` + mod | Raw current week data |
 | GET | `/api/raidpool/all` | `read:raidpool` | Paginated all weeks |
@@ -25,12 +24,9 @@ The raid pool system tracks weekly raid item drops and daily gambit (boss) rotat
 | POST | `/api/raidpool/gambits` | `write:raidpool` + mod | Submit daily gambits |
 | GET | `/api/raidpool/gambits/current` | `read:raidpool` | Current day's gambits |
 
-## Pool Submission
+## Pool Data Source
 
-The raid pool submission flow is identical to the loot pool (see [Loot Pool](Loot-Pool.md)) but uses:
-- `Collection.RAID` instead of `Collection.LOOT`
-- `reset_hour=18` for week calculation (vs 19 for loot)
-- Timestamp validation against the raid reset window
+Raid pools are refreshed and converted together with the loot pools; see [Loot Pool](Loot-Pool.md#data-source). Regions keep Wynncraft's official raid names.
 
 ## Processed View (GET /api/raidpool/items)
 
@@ -41,9 +37,9 @@ The raid pool submission flow is identical to the loot pool (see [Loot Pool](Loo
 | Item Type | Group |
 |-----------|-------|
 | `AspectItem` | Aspects |
-| `GearItem` | Gear |
+| `GearItem`, `CharmItem` | Gear |
 | Type contains "TOME" | Tomes |
-| `PowderItem`, `EmeraldItem`, `AmplifierItem` | Misc |
+| `PowderItem`, `EmeraldItem`, `AmplifierItem`, `WardItem`, `AbilityShardItem`, `MountFoodItem`, `IngredientBagItem`, `TrinketItem` | Misc |
 | Everything else | Other |
 
 ### Group Sort Order

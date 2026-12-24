@@ -37,12 +37,10 @@ SCOPED_ROUTES = {
     ('GET', '/api/trademarket/item/TestItem/price'): 'read:market',
     ('GET', '/api/trademarket/history/TestItem/price'): 'read:market_archive',
     ('GET', '/api/trademarket/history/TestItem/latest'): 'read:market_archive',
-    ('POST', '/api/lootpool/items'): 'write:lootpool',
     ('GET', '/api/lootpool/items'): 'read:lootpool',
     ('GET', '/api/lootpool/current'): 'read:lootpool',
     ('GET', '/api/lootpool/all'): 'read:lootpool',
     ('GET', '/api/lootpool/2026/10'): 'read:lootpool',
-    ('POST', '/api/raidpool/items'): 'write:raidpool',
     ('GET', '/api/raidpool/items'): 'read:raidpool',
     ('GET', '/api/raidpool/current'): 'read:raidpool',
     ('GET', '/api/raidpool/all'): 'read:raidpool',
@@ -57,9 +55,7 @@ MOD_ALLOWED_ROUTES = [
     ('GET', '/api/trademarket/item/TestItem/price'),
     ('GET', '/api/trademarket/history/TestItem/price'),
     ('GET', '/api/trademarket/history/TestItem/latest'),
-    ('POST', '/api/lootpool/items'),
     ('GET', '/api/lootpool/current'),
-    ('POST', '/api/raidpool/items'),
     ('GET', '/api/raidpool/current'),
     ('POST', '/api/raidpool/gambits'),
 ]
@@ -87,6 +83,16 @@ class TestPublicRoutes(ApiTestBase):
 
 
 class TestScopedRoutes(ApiTestBase):
+    def test_pool_submit_routes_are_removed_but_get_routes_remain(self):
+        self.add_key('full-key', scopes=ALL_SCOPES)
+        for path in ('/api/lootpool/items', '/api/raidpool/items'):
+            with self.subTest(method='POST', path=path):
+                response = self.request('POST', path, token='full-key', json=[])
+                self.assertEqual(response.status_code, 405)
+            with self.subTest(method='GET', path=path):
+                response = self.request('GET', path, token='full-key')
+                self.assertNotIn(response.status_code, (401, 403))
+
     def test_missing_key_returns_401(self):
         for (method, path) in SCOPED_ROUTES:
             with self.subTest(route=f'{method} {path}'):
@@ -124,6 +130,12 @@ class TestScopedRoutes(ApiTestBase):
 
 
 class TestModKey(ApiTestBase):
+    def test_pool_submit_routes_are_removed_for_mod_key(self):
+        for path in ('/api/lootpool/items', '/api/raidpool/items'):
+            with self.subTest(path=path):
+                response = self.request('POST', path, token=MOD_TOKEN, json=[])
+                self.assertEqual(response.status_code, 405)
+
     def test_mod_key_passes_on_allowed_routes(self):
         for method, path in MOD_ALLOWED_ROUTES:
             with self.subTest(route=f'{method} {path}'):

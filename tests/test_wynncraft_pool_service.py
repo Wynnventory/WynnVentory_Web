@@ -5,15 +5,16 @@ from unittest.mock import Mock, patch
 import requests
 
 from jobs import refresh_wynncraft_pools
-from modules.models.collection_types import Collection
 from modules.repositories.wynncraft_pool_repo import SYNC_ID, WynncraftPoolRepository
 from modules.routes.api import wynncraft_api
 from modules.routes.api.wynncraft_api import UpstreamError
 from modules.services.wynncraft_pool_service import (
     PREVIEW_LEVEL,
     WynncraftPoolService,
+    fetch_item_index,
     normalize_pools,
 )
+from modules.services.wynncraft_pool_converter import ItemIndex
 from modules.utils.time_validation import get_lootpool_week_for_timestamp
 from tests.fake_mongo import FakeCollection
 
@@ -33,10 +34,14 @@ class WynncraftPoolServiceTestCase(unittest.TestCase):
     def setUp(self):
         self.pools = FakeCollection()
         self.sync = FakeCollection()
-        self.repository = WynncraftPoolRepository(self.pools, self.sync)
+        self.lootpool = FakeCollection()
+        self.raidpool = FakeCollection()
+        self.repository = WynncraftPoolRepository(self.pools, self.sync, self.lootpool, self.raidpool)
+        self.item_index_fetcher = Mock(return_value=ItemIndex([], []))
         self.fetcher = Mock(return_value=[pool(), pool("RAID", "Orphion", "Orphion's Nexus")])
         self.now = NOW
-        self.service = WynncraftPoolService(self.repository, self.fetcher, lambda: self.now)
+        self.service = WynncraftPoolService(self.repository, self.fetcher, lambda: self.now,
+                                            self.item_index_fetcher)
 
 
 class TestRefreshAndCaching(WynncraftPoolServiceTestCase):
@@ -104,25 +109,81 @@ class TestRefreshAndCaching(WynncraftPoolServiceTestCase):
 
         self.assertEqual([True, False], claims)
 
-    def test_current_pools_filters_type_week_and_sorts_by_name(self):
-        self.repository.save_pools(normalize_pools([
-            pool("CAMP", "Zed", "Zed"), pool("CAMP", "Able", "Able"), pool("RAID", "Raid", "Raid"),
-        ], NOW))
-        self.repository.save_pools(normalize_pools([pool("CAMP", "Old", "Old")], NOW - timedelta(days=7)))
-        self.repository.claim_refresh(NOW, NOW + timedelta(minutes=1))
 
-        result = self.service.get_current_pools(Collection.LOOT)
+class TestPublishing(WynncraftPoolServiceTestCase):
+    """What a refresh leaves in the collections the API and website read."""
 
-        self.assertEqual(["Able", "Zed"], [doc["name"] for doc in result])
-        self.assertTrue(all(doc["type"] == "CAMP" for doc in result))
+    def refresh_later(self, minutes=5):
+        self.now += timedelta(minutes=minutes)
+        return self.service.refresh()
 
-    def test_current_pools_serves_cached_data_when_upstream_is_down(self):
-        self.repository.save_pools(normalize_pools([pool()], NOW))
-        self.fetcher.side_effect = RuntimeError("offline")
+    def test_pools_are_published_to_the_collection_of_their_type(self):
+        self.service.refresh()
 
-        result = self.service.get_current_pools("CAMP")
+        self.assertEqual([("North Pool", "LOOTRUN")], [(d["region"], d["type"]) for d in self.lootpool.docs])
+        self.assertEqual([("Orphion's Nexus", "RAID")], [(d["region"], d["type"]) for d in self.raidpool.docs])
+        self.assertEqual(["Reward"], [item["name"] for item in self.lootpool.docs[0]["items"]])
 
-        self.assertEqual(["North Pool"], [doc["name"] for doc in result])
+    def test_unchanged_rewards_only_move_the_timestamp(self):
+        self.service.refresh()
+        self.refresh_later()
+
+        self.item_index_fetcher.assert_called_once_with()
+        self.assertEqual([self.now], [doc["timestamp"] for doc in self.lootpool.docs])
+
+    def test_changed_rewards_replace_the_document(self):
+        self.service.refresh()
+        self.fetcher.return_value = [pool(rewards=[{"name": "Uth Rune", "type": "ITEM", "amount": 2}])]
+        self.refresh_later()
+
+        self.assertEqual(2, self.item_index_fetcher.call_count)
+        self.assertEqual([["Uth Rune"]], [[i["name"] for i in d["items"]] for d in self.lootpool.docs])
+
+    def test_a_crowdsourced_pool_of_the_same_week_is_replaced_and_older_weeks_are_kept(self):
+        year, week = get_lootpool_week_for_timestamp(NOW, reset_hour=19)
+        crowdsourced = {"region": "North Pool", "year": year, "week": week, "timestamp": NOW,
+                        "modVersion": "2.2.5", "items": [{"name": "Old"}]}
+        self.lootpool.insert_one(crowdsourced)
+        self.lootpool.insert_one({**crowdsourced, "week": week - 1})
+
+        self.service.refresh()
+
+        docs = {doc["week"]: doc for doc in self.lootpool.docs}
+        self.assertEqual({week - 1, week}, set(docs))
+        self.assertEqual("Reward", docs[week]["items"][0]["name"])
+        self.assertNotIn("modVersion", docs[week])
+        self.assertEqual("Old", docs[week - 1]["items"][0]["name"])
+
+    def test_without_item_data_nothing_is_published_until_a_retry_succeeds(self):
+        self.item_index_fetcher.side_effect = RuntimeError("items unavailable")
+        with self.assertRaisesRegex(RuntimeError, "items unavailable"):
+            self.service.refresh()
+
+        self.assertEqual([], self.lootpool.docs + self.raidpool.docs)
+        self.assertEqual("failed", self.sync.find_one({"_id": SYNC_ID})["status"])
+
+        self.item_index_fetcher.side_effect = None
+        self.assertTrue(self.refresh_later(minutes=1))
+        self.assertEqual(1, len(self.lootpool.docs))
+
+
+class TestItemIndexDownload(unittest.TestCase):
+    @patch("modules.services.wynncraft_pool_service.get_aspects")
+    @patch("modules.services.wynncraft_pool_service.get_item_database")
+    def test_all_classes_are_loaded_and_unusable_answers_are_rejected(self, get_items, get_aspects):
+        get_items.return_value = [{"displayName": "Warp", "type": "weapon"}]
+        get_aspects.side_effect = lambda name: [{"name": f"Aspect of {name}"}]
+
+        index = fetch_item_index()
+
+        self.assertIsNotNone(index.find_item("Warp", None))
+        for class_name in ("archer", "assassin", "mage", "shaman", "warrior"):
+            self.assertIsNotNone(index.find_aspect(f"Aspect of {class_name}"))
+
+        for bad in ([], {"error": "x"}, None):
+            with self.subTest(items=bad), self.assertRaisesRegex(ValueError, "unusable item data"):
+                get_items.return_value = bad
+                fetch_item_index()
 
 
 class TestPayloadValidation(unittest.TestCase):
@@ -144,7 +205,7 @@ class TestPayloadValidation(unittest.TestCase):
     def test_empty_or_entirely_invalid_payload_fails_refresh_without_replacing_cache(self):
         pools = FakeCollection()
         sync = FakeCollection()
-        repository = WynncraftPoolRepository(pools, sync)
+        repository = WynncraftPoolRepository(pools, sync, FakeCollection(), FakeCollection())
         repository.save_pools(normalize_pools([pool()], NOW))
         service = WynncraftPoolService(repository, lambda **_kwargs: [pool("UNKNOWN", "Bad")], lambda: NOW)
 
@@ -175,6 +236,14 @@ class TestWynncraftApiClient(unittest.TestCase):
         wynncraft_api.get_loot_pools()
 
         get.assert_called_once_with("https://api.wynncraft.com/v3/map/loot-pools", params=None, timeout=10)
+
+    @patch.object(wynncraft_api.requests, "get")
+    def test_client_requests_the_full_item_database_and_one_class_of_aspects(self, get):
+        wynncraft_api.get_item_database()
+        get.assert_called_with("https://api.wynncraft.com/v3/item/database?fullResult", timeout=60)
+
+        wynncraft_api.get_aspects("mage")
+        get.assert_called_with("https://api.wynncraft.com/v3/aspects/mage", timeout=10)
 
     @patch.object(wynncraft_api.requests, "get")
     def test_429_and_server_errors_raise_upstream_error(self, get):

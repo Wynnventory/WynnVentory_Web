@@ -7,20 +7,8 @@ UTC = timezone.utc
 
 from modules.db import get_collection
 from modules.models.collection_types import Collection
-from modules.repositories.base_pool_repo import BasePoolRepo, build_pool_pipeline
+from modules.repositories.base_pool_repo import build_pool_pipeline
 from modules.utils.time_validation import get_raidpool_week, get_current_gambit_day, parse_utc_timestamp
-
-# Initialize the base repository and aggregator with the RAID collection type
-_repo = BasePoolRepo(Collection.RAID)
-
-
-def save(pool: dict) -> None:
-    """
-    Insert or update a raidpool document for the given region/week/year,
-    applying duplicate checks and timestamp logic.
-    """
-    _repo.save(pool)
-
 
 def save_gambits(gambits: List[Dict]) -> None:
     """
@@ -198,7 +186,8 @@ def fetch_raidpool():
                                                     "case": {
                                                         "$in": ["$$item.itemType",
                                                                 ["PowderItem", "EmeraldItem", "AmplifierItem",
-                                                                 "WardItem"]]
+                                                                 "WardItem", "AbilityShardItem", "MountFoodItem",
+                                                                 "IngredientBagItem", "TrinketItem"]]
                                                     },
                                                     "then": "Misc"
                                                 }

@@ -154,6 +154,17 @@ class FakeCollection:
             target[field] = target.get(field, 0) + step
         return SimpleNamespace(matched_count=0 if upserted_id else 1, upserted_id=upserted_id)
 
+    def replace_one(self, filter, replacement, upsert=False):
+        self._check("replace_one")
+        target = next((doc for doc in self.docs if matches(doc, filter)), None)
+        if target is None:
+            upserted_id = self._store(dict(replacement)) if upsert else None
+            return SimpleNamespace(matched_count=0, upserted_id=upserted_id)
+        kept_id = target["_id"]
+        target.clear()
+        target.update(replacement, _id=kept_id)
+        return SimpleNamespace(matched_count=1, upserted_id=None)
+
     def delete_many(self, filter):
         self._check("delete_many")
         kept = [doc for doc in self.docs if not matches(doc, filter)]

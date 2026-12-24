@@ -60,9 +60,13 @@
                 <ul class="list-unstyled">
                     {% for item in rarity_group.loot_items %}
                         <li class="lootpool-card-item">
-                            <img src="{{ item.icon_url }}"
-                                 alt="{{ item.name }} icon"
-                                 class="item-icon">
+                            {% if item.icon_url %}
+                                <img src="{{ item.icon_url }}"
+                                     alt="{{ item.name }} icon"
+                                     class="item-icon">
+                            {% else %}
+                                <span class="item-icon"></span>
+                            {% endif %}
                             {% if rarity_group.group in ['Misc', "Common"] %}
                                 <span class="{{ item.rarity }}" style="pointer-events: none;">
                                     <span class="amount">{{ item.amount }}</span> {{ item.name }}
@@ -75,9 +79,6 @@
                                     <span class="{{ item.rarity }}" onclick="displayItem(event, '{{ item.name | urlencode }}')">
                                         {{ item.name }}
                                     </span>
-                                    {% if item.shinyStat and item.shinyStat.statType %}
-                                        <span class="badge bg-body-secondary text-body">{{ item.shinyStat.statType.displayName }}</span>
-                                    {% endif %}
                                 </div>
                             {% endif %}
                         </li>

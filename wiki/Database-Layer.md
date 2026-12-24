@@ -59,10 +59,9 @@ Collection.MARKET_AVERAGES  --> current database
 | `trademarket_listings` | `MARKET_LISTINGS` | Raw live trade market listings |
 | `trademarket_averages` | `MARKET_AVERAGES` | Computed rolling price statistics |
 | `trademarket_archive` | `MARKET_ARCHIVE` | Immutable daily price snapshots |
-| `lootpool` | `LOOT` | Weekly loot pool submissions |
-| `raidpool` | `RAID` | Weekly raid pool submissions |
+| `lootpool` | `LOOT` | Weekly loot pools read by the API and website; written by the pool refresh job |
+| `raidpool` | `RAID` | Weekly raid pools read by the API and website; written by the pool refresh job |
 | `gambit` | `GAMBIT` | Daily raid gambit rotations |
-| `lootpool_debug_logs` | `LOOT_DEBUG` | Debug payloads near pool resets (7-day TTL) |
 | `job_runs` | `JOB_RUNS` | One record per run of the nightly archive job (status, counts, error) |
 | `wynncraft_pools` | `WYNNCRAFT_POOLS` | Official Wynncraft lootrun/raid pool snapshots, one per pool and Wynn week |
 | `wynncraft_pools_sync` | `WYNNCRAFT_POOLS_SYNC` | Singleton MongoDB refresh lease and last refresh status for official pools |
@@ -170,25 +169,25 @@ Same schema as `trademarket_averages`. Created nightly by the archive job with t
     "week": 11,
     "region": "Corkus",
     "timestamp": "2026-03-14T12:00:00Z",
-    "type": "LOOT",
+    "type": "LOOTRUN",
+    "source_hash": "sha256_hex_string",
     "items": [
         {
             "name": "Divzer",
             "amount": 1,
             "rarity": "Legendary",
             "shiny": false,
-            "shinyStat": null,
-            "icon": "bow_icon_url",
-            "itemType": "Weapon",
-            "type": "Bow",
+            "icon": { "format": "attribute", "value": "bow.air3" },
+            "itemType": "GearItem",
+            "type": "BOW",
             "tier": null
         }
     ]
 }
 ```
 
-- Keyed by `(region, year, week)` for deduplication
-- `timestamp` is server-assigned, used for staleness checks
+- Keyed by `(region, year, week)` and written only by the official pool refresh job; all pool GET routes and pages read them
+- `source_hash` identifies the official rewards a document was converted from. Weeks submitted by players have none, and may carry a `shinyStat` that is no longer returned
 
 ### gambit
 
@@ -234,12 +233,6 @@ Same schema as `trademarket_averages`. Created nightly by the archive job with t
 - Updated via `$inc` upserts in batches of 1000
 
 ## Indexes
-
-### Automatic Indexes
-
-- `lootpool_debug_logs.received_at` -- TTL index, documents auto-expire after 7 days (604800 seconds)
-
-Created at startup by `ensure_debug_indexes()`.
 
 ### Implicit Indexes
 

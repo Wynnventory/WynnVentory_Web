@@ -4,17 +4,17 @@
 
 ## Overview
 
-The version gating system ensures that only submissions from sufficiently recent versions of the WynnVentory mod are accepted. This allows the backend to deprecate old data formats without breaking compatibility immediately.
+The version gating system ensures that only trade market and gambit submissions from sufficiently recent versions of the WynnVentory mod are accepted. Loot and raid pool data now come from the official Wynncraft API instead of mod submissions.
 
 ## How It Works
 
-Every submission (market listing, pool data, gambit) includes a `modVersion` field. The service layer calls:
+Market listing and gambit submissions include a `modVersion` field. Their service layers call:
 
 ```python
 compare_versions(mod_version, Config.MIN_SUPPORTED_VERSION)
 ```
 
-If the mod version is below the minimum, the submission is silently dropped (market listings) or raises a `ValueError` (pool data).
+If the mod version is below the minimum, the submission is silently dropped (market listings) or the gambit is skipped.
 
 ## Version Comparison
 
@@ -72,6 +72,4 @@ When `None`, no version gating is applied (all versions are accepted).
 | Domain | Location | Behavior on Failure |
 |--------|----------|-------------------|
 | Market listings | `market_service.save_items()` | Item silently skipped |
-| Loot pool | `base_pool_service.save()` | `ValueError` raised |
-| Raid pool | `base_pool_service.save()` | `ValueError` raised |
 | Gambits | `raidpool_service.save_gambits()` | Individual gambit skipped |

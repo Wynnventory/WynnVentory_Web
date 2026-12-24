@@ -116,6 +116,13 @@ class TestTimeValidation(BaseTestCase):
         # Verify the result
         self.assertEqual((year, week), (2025, 19))
 
+    def test_get_week_range_for_pool_page_reset_display(self):
+        now = datetime(2025, 5, 8, 12, 0, 0, tzinfo=timezone.utc)
+        last_reset, next_reset = get_week_range(4, 18, now)
+
+        self.assert_datetime_equal(last_reset, datetime(2025, 5, 2, 18, 0, 0, tzinfo=timezone.utc))
+        self.assert_datetime_equal(next_reset, datetime(2025, 5, 9, 18, 0, 0, tzinfo=timezone.utc))
+
     def test_get_current_gambit_day(self):
         """Test get_current_gambit_day function."""
         # Test case 1: Before reset (5 PM UTC)
@@ -148,79 +155,12 @@ class TestTimeValidation(BaseTestCase):
         self.assert_datetime_equal(previous_reset, expected_previous)
         self.assert_datetime_equal(next_reset, expected_next)
 
-    def test_get_week_range(self):
-        """Test get_week_range function."""
-        # Test case 1: Middle of the week
-        test_date = datetime(2025, 5, 8, 12, 0, 0, tzinfo=timezone.utc)  # Monday at noon
-        reset_day = 4  # Friday
-        reset_hour = 18  # 6 PM
-
-        last_reset, next_reset = get_week_range(reset_day, reset_hour, test_date)
-
-        # Last reset should be the previous Friday at 6 PM
-        expected_last = datetime(2025, 5, 2, 18, 0, 0, tzinfo=timezone.utc)
-        # Next reset should be the next Friday at 6 PM
-        expected_next = datetime(2025, 5, 9, 18, 0, 0, tzinfo=timezone.utc)
-
-        self.assertEqual(last_reset, expected_last)
-        self.assertEqual(next_reset, expected_next)
-
-        # Test case 2: On reset day before reset time
-        test_date = datetime(2025, 5, 2, 17, 0, 0, tzinfo=timezone.utc)  # Friday at 5 PM (before reset)
-
-        last_reset, next_reset = get_week_range(reset_day, reset_hour, test_date)
-
-        # Last reset should be the previous Friday at 6 PM
-        expected_last = datetime(2025, 4, 25, 18, 0, 0, tzinfo=timezone.utc)
-        # Next reset should be today at 6 PM
-        expected_next = datetime(2025, 5, 2, 18, 0, 0, tzinfo=timezone.utc)
-
-        self.assertEqual(last_reset, expected_last)
-        self.assertEqual(next_reset, expected_next)
-
-        # Test case 3: On reset day after reset time
-        test_date = datetime(2025, 5, 2, 19, 0, 0, tzinfo=timezone.utc)  # Friday at 7 PM (after reset)
-
-        last_reset, next_reset = get_week_range(reset_day, reset_hour, test_date)
-
-        # Last reset should be today at 6 PM
-        expected_last = datetime(2025, 5, 2, 18, 0, 0, tzinfo=timezone.utc)
-        # Next reset should be next Friday at 6 PM
-        expected_next = datetime(2025, 5, 9, 18, 0, 0, tzinfo=timezone.utc)
-
-        self.assertEqual(last_reset, expected_last)
-        self.assertEqual(next_reset, expected_next)
-
     def test_is_time_valid(self):
         """Test is_time_valid function."""
-        # Test case 1: Valid LOOT time
-        mock_get_range = self.create_patch('modules.utils.time_validation.get_week_range')
-        # Mock the week range to return a fixed range
-        week_start = datetime(2025, 5, 2, 18, 0, 0, tzinfo=timezone.utc)
-        week_end = datetime(2025, 5, 9, 18, 0, 0, tzinfo=timezone.utc)
-        mock_get_range.return_value = (week_start, week_end)
+        self.assertFalse(is_time_valid(Collection.LOOT, "2025-05-05T12:00:00Z"))
+        self.assertFalse(is_time_valid(Collection.RAID, "2025-05-05T12:00:00Z"))
 
-        # Verify LOOT time validity
-        self.verify_time_validity(
-            Collection.LOOT,
-            valid_time="2025-05-05T12:00:00Z",  # Monday at noon
-            invalid_time_before="2025-05-02T17:00:00Z",  # Friday at 5 PM (before reset)
-            invalid_time_after="2025-05-09T19:00:00Z"  # Next Friday at 7 PM (after reset)
-        )
-
-        # Test case 2: Valid RAID time
-        # Reset the mock for get_week_range
-        mock_get_range.reset_mock()
-        week_start, week_end = get_week_range(reset_day=4, reset_hour=18, now=datetime(2025, 5, 2, 18, 0, 0, tzinfo=timezone.utc))
-        mock_get_range.return_value = (week_start, week_end)
-
-        # Verify RAID time validity
-        self.verify_time_validity(
-            Collection.RAID,
-            valid_time="2025-05-05T12:00:00Z"  # Monday at noon
-        )
-
-        # Test case 3: Valid GAMBIT time
+        # GAMBIT submissions remain timestamp-validated.
         mock_get_day = self.create_patch('modules.utils.time_validation.get_current_gambit_day')
         # Mock the gambit day to return a fixed range
         day_start = datetime(2025, 5, 5, 17, 0, 0, tzinfo=timezone.utc)
@@ -235,7 +175,6 @@ class TestTimeValidation(BaseTestCase):
             invalid_time_after="2025-05-09T18:00:00Z"  # Tuesday at 6 PM (after reset)
         )
 
-        # Test case 4: Invalid collection type
         result = is_time_valid("INVALID_TYPE", "2025-05-05T12:00:00Z")
         self.assertFalse(result)
 

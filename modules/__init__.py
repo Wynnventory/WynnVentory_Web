@@ -41,9 +41,6 @@ def create_app():
     app.register_blueprint(build_v2_blueprint())
     register_error_handlers(app)
 
-    from modules.db import ensure_debug_indexes
-    ensure_debug_indexes()
-
     app.logger.warning(
         "Successfully started in '%s' mode with min supported version '%s'",
         Config.ENVIRONMENT,

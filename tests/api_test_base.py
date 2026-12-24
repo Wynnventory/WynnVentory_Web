@@ -21,7 +21,7 @@ sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '..')
 
 ALL_SCOPES = [
     'read:market', 'write:market', 'read:market_archive',
-    'read:lootpool', 'write:lootpool',
+    'read:lootpool',
     'read:raidpool', 'write:raidpool',
 ]
 
@@ -60,8 +60,6 @@ def get_test_app():
     # All repository code reaches Mongo through modules.db.get_collection,
     # which resolves get_client at call time — one patch blocks every collection.
     patch('modules.db.get_client', return_value=mongo_client_mock).start()
-    patch('modules.db.ensure_debug_indexes').start()
-
     # modules.auth holds its own get_collection reference for key lookups.
     api_keys_coll = MagicMock()
     api_keys_coll.find_one.side_effect = _find_key_doc

@@ -171,6 +171,22 @@ def get_loot_pools(level=None):
     return response.json()
 
 
+@api_request
+def get_item_database():
+    """Fetch every Wynncraft item with its full data (about 6 MB)."""
+    response = requests.get(f"{BASE_URL}/item/database?fullResult", timeout=60)
+    response.raise_for_status()
+    return response.json()
+
+
+@api_request
+def get_aspects(class_name):
+    """Fetch every aspect of one class."""
+    response = requests.get(f"{BASE_URL}/aspects/{class_name}", timeout=10)
+    response.raise_for_status()
+    return response.json()
+
+
 def clean_name(name: str) -> str:
     """Normalize and remove all non-ASCII characters for accurate matching."""
     # Normalize to decomposed form (e.g., é → e + ́)

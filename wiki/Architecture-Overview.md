@@ -14,21 +14,21 @@ Incoming Request
       |
       v
 +------------------+
-|    Services      |  market_service, base_pool_service, raidpool_service, item_service
+|    Services      |  market_service, base_pool_service, raidpool_service, wynncraft_pool_service
 +------------------+
       |
       v
 +------------------+
-|  Repositories    |  market_repo, lootpool_repo, raidpool_repo, base_pool_repo, usage_repo
+|  Repositories    |  market_repo, lootpool_repo, raidpool_repo, base_pool_repo, wynncraft_pool_repo, usage_repo
 +------------------+
       |
       v
 +------------------+
-|    MongoDB       |  9 collections across 2 databases (current + admin)
+|    MongoDB       |  11 collections across 2 databases (current + admin)
 +------------------+
 ```
 
-Write operations are **asynchronous** -- the service layer enqueues validated data into a thread-safe queue, and a single background daemon thread processes items sequentially.
+Market listings and raid gambits are written asynchronously through a thread-safe queue. Official pool snapshots are fetched and cached in MongoDB by the scheduled refresh job, outside that queue.
 
 ## Project Structure
 
@@ -56,7 +56,8 @@ WynnVentory_Web/
 |   |   +-- sort_options.py         # SortOption enum for listing queries
 |   +-- repositories/
 |   |   +-- market_repo.py          # Trade market data access + price aggregation
-|   |   +-- base_pool_repo.py       # Shared pool save/fetch logic
+|   |   +-- base_pool_repo.py       # Shared pool aggregation queries
+|   |   +-- wynncraft_pool_repo.py  # Official pool snapshots and refresh lease
 |   |   +-- lootpool_repo.py        # Loot pool data access + grouping pipeline
 |   |   +-- raidpool_repo.py        # Raid pool data access + gambit storage
 |   |   +-- usage_repo.py           # Buffered API usage tracking
@@ -73,7 +74,9 @@ WynnVentory_Web/
 |   |   +-- cdn/                    # CDN routes (public static assets)
 |   +-- services/
 |   |   +-- market_service.py       # Market business logic
-|   |   +-- base_pool_service.py    # Pool business logic
+|   |   +-- base_pool_service.py    # Pool read logic
+|   |   +-- wynncraft_pool_service.py # Official pool refresh
+|   |   +-- wynncraft_pool_converter.py # Official rewards -> stored pool documents
 |   |   +-- raidpool_service.py     # Gambit business logic
 |   |   +-- item_service.py         # Item search/fetch logic
 |   |   +-- aspect_service.py       # Aspect proxy logic
@@ -87,6 +90,7 @@ WynnVentory_Web/
 |       +-- utils.py                # Icon mapping
 +-- jobs/
 |   +-- archive_tm_items.py         # Nightly archive + recalculation job
+|   +-- refresh_wynncraft_pools.py  # Official lootrun/raid pool cache refresh
 +-- docs/
 |   +-- API.md                      # Full API endpoint documentation
 +-- tests/                          # Test suite
@@ -97,7 +101,7 @@ WynnVentory_Web/
 
 ### Asynchronous Write Path
 
-All write operations (market listings, pool submissions, gambit data, API usage) are enqueued into a single in-memory `Queue` and processed by a daemon thread. This decouples HTTP response times from database write latency and allows batch processing.
+Market listing submissions, gambit data, and API usage records are enqueued into a single in-memory `Queue` and processed by a daemon thread. Official lootrun and raid pools are fetched and stored separately by the scheduled cache refresh job.
 
 ### Dual Database Architecture
 
@@ -107,7 +111,7 @@ The system uses two MongoDB databases:
 
 ### Blueprint-Based Routing
 
-Each API domain has its own Flask Blueprint with independent authentication middleware. The `BasePoolBlueprint` class generates standard CRUD endpoints for both loot pools and raid pools, avoiding code duplication.
+Each API domain has its own Flask Blueprint with independent authentication middleware. The `BasePoolBlueprint` class generates the read endpoints for loot pools and raid pools, avoiding code duplication.
 
 ### Three-Collection Market Pipeline
 

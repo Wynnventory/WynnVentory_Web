@@ -31,9 +31,7 @@ Mod-allowed endpoints:
 - `POST /api/trademarket/items` (submit listings)
 - `GET /api/trademarket/item/{item_name}/price` (price lookup)
 - `GET /api/trademarket/history/{item_name}/price` (archive price)
-- `POST /api/lootpool/items` (submit loot pool)
 - `GET /api/lootpool/current` (raw current loot pool)
-- `POST /api/raidpool/items` (submit raid pool)
 - `GET /api/raidpool/current` (raw current raid pool)
 - `POST /api/raidpool/gambits` (submit gambits)
 
@@ -52,10 +50,13 @@ Developer keys stored in the `api_keys` collection (admin database) with fields:
 | `write:market` | Submit trade market listings |
 | `read:market` | Read live listings and price statistics |
 | `read:market_archive` | Read historical (archived) price data |
-| `write:lootpool` | Submit loot pool data |
 | `read:lootpool` | Read loot pool data |
-| `write:raidpool` | Submit raid pool data |
+| `write:raidpool` | Submit raid gambits |
 | `read:raidpool` | Read raid pool data |
+
+Pool submit routes are removed. Existing keys may still contain the legacy
+`write:lootpool` scope, but it no longer grants access to any endpoint; pool
+GET routes remain available under their read scopes.
 
 ## Authentication Flow
 

@@ -53,7 +53,12 @@ differ as described in the migration guide.
 
 - `item_type` (market): `gear`, `material`, `ingredient`, `powder`, `rune`,
   `dungeon_key`, `amplifier`, `emerald_pouch` (in pools also `aspect`,
-  `tome`, `emerald`, `weapon`, `armour`, `accessory`)
+  `tome`, `charm`, `emerald`, `ward`, `insulator`, `simulator`,
+  `ability_shard`, `mount_food`, `ingredient_bag`, `trinket`, and `unknown`
+  for a reward this API does not recognise yet; older weeks can also carry
+  `weapon`, `armour`, `accessory`)
+- Pool items have a `shiny` flag but no `shiny_stat`; only market listings
+  have both
 - `subtype`: lowercase sub-category — gear: `bow`, `wand`, `spear`, `dagger`,
   `relik`, `helmet`, `chestplate`, `leggings`, `boots`, `ring`, `bracelet`,
   `necklace`; powders: `waterpowder`, `firepowder`, `thunderpowder`,

@@ -57,33 +57,30 @@ class TestQueueWorker(BaseTestCase):
         mock_save.assert_called_once_with([test_item])
 
     @patch('modules.repositories.market_repo.save')
-    @patch('modules.repositories.lootpool_repo.save')
-    @patch('modules.repositories.raidpool_repo.save')
-    def test_multiple_collection_types(self, mock_raid_save, mock_loot_save, mock_market_save):
-        """Test enqueueing items for different collection types."""
-        # Create test items for different collection types
+    @patch('modules.repositories.raidpool_repo.save_gambits')
+    def test_multiple_collection_types(self, mock_gambit_save, mock_market_save):
+        """Test supported writes and ignore removed pool submissions."""
         market_item = {"id": "market1", "data": "market_data"}
+        gambit_item = {"id": "gambit1", "data": "gambit_data"}
         loot_item = {"id": "loot1", "data": "loot_data"}
         raid_item = {"id": "raid1", "data": "raid_data"}
 
-        # Create CollectionRequest objects
         from modules.models.collection_request import CollectionRequest
         market_request = CollectionRequest(type=Collection.MARKET_LISTINGS, items=[market_item])
+        gambit_request = CollectionRequest(type=Collection.GAMBIT, items=[gambit_item])
         loot_request = CollectionRequest(type=Collection.LOOT, items=[loot_item])
         raid_request = CollectionRequest(type=Collection.RAID, items=[raid_item])
 
-        # Enqueue the items
         queue_worker.enqueue(market_request)
+        queue_worker.enqueue(gambit_request)
         queue_worker.enqueue(loot_request)
         queue_worker.enqueue(raid_request)
 
-        # Wait for the worker thread to process the items
         time.sleep(0.3)
 
-        # Verify the items were processed and saved to the correct repositories
         mock_market_save.assert_called_once_with([market_item])
-        mock_loot_save.assert_called_once_with([loot_item])
-        mock_raid_save.assert_called_once_with([raid_item])
+        mock_gambit_save.assert_called_once_with([gambit_item])
+        self.assertTrue(queue_worker._worker_thread.is_alive())
 
     @patch('modules.repositories.market_repo.save', side_effect=Exception("Test exception"))
     def test_error_handling(self, mock_save):

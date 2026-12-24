@@ -95,7 +95,7 @@ nothing — that is a 200. Naming a resource that does not exist
 - `item_type`: the item category, lowercase and snake_case. Market data uses
   `gear`, `material`, `ingredient`, `powder`, `rune`, `dungeon_key`,
   `amplifier`, `emerald_pouch`; pool data can additionally carry `aspect`,
-  `tome`, `emerald`, `weapon`, `armour`, `accessory`. Every value emitted on
+  `tome`, `charm`, `emerald` and others (see `API_V2.md`). Every value emitted on
   a market listing is accepted back as a listings filter. The storage
   vocabulary (`GearItem`, `MaterialItem`, ...) is an internal detail; storage
   values without an explicit mapping are normalized to snake_case with the
@@ -103,7 +103,8 @@ nothing — that is a 200. Naming a resource that does not exist
 - `subtype`: the sub-category (`bow`, `helmet`, `ring`, ...). Never `type`,
   `subType`, or `sub_type`.
 - `shiny` (boolean) and `shiny_stat` (object or `null`) are both always
-  present on listing-shaped objects.
+  present on market listings. Pool items only have `shiny`: Wynncraft does not
+  publish which stat a shiny tracks.
 - `rarity` values are lowercase in responses; rarity filters match
   case-insensitively.
 - Pool contents are always `groups: [{"name": ..., "items": [...]}]`,

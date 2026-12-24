@@ -590,7 +590,6 @@ components:
         subtype: { type: [string, 'null'] }
         tier: { type: [integer, 'null'] }
         shiny: { type: boolean }
-        shiny_stat: { type: [object, 'null'] }
         icon: { $ref: '#/components/schemas/Icon' }
     Pool:
       type: object

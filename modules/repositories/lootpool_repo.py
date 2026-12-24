@@ -2,20 +2,8 @@ from typing import List, Dict, Any, Optional, Union
 
 from modules.db import get_collection
 from modules.models.collection_types import Collection
-from modules.repositories.base_pool_repo import BasePoolRepo, build_pool_pipeline
+from modules.repositories.base_pool_repo import build_pool_pipeline
 from modules.utils.time_validation import get_lootpool_week
-
-# Initialize the base repository and aggregator with the LOOT collection type
-_repo = BasePoolRepo(Collection.LOOT)
-
-
-def save(pool: dict) -> None:
-    """
-    Insert or update a lootpool document for the given region/week/year,
-    applying duplicate checks and timestamp logic.
-    """
-    _repo.save(pool)
-
 
 def fetch_lootpools(
         year: Optional[int] = None,
@@ -65,9 +53,6 @@ def fetch_lootpool() -> List[dict]:
     """
     Retrieve the processed lootpool items for the current week/year,
     grouped and sorted by region, group, and shiny status.
-
-    Change: items that don't have a shinyStat are NOT treated as shiny for grouping.
-            (effectiveShiny = shiny == True AND shinyStat exists/not-null)
     """
     year, week = get_lootpool_week()
 
@@ -81,7 +66,7 @@ def fetch_lootpool() -> List[dict]:
         },
 
         # Map over items to assign 'group' and 'type' fields
-        # + compute effectiveShiny and override items.shiny with it for downstream grouping
+        # + make items.shiny a strict boolean for downstream grouping
         {
             "$addFields": {
                 "items": {
@@ -153,14 +138,6 @@ def fetch_lootpool() -> List[dict]:
                                             },
                                             "else": "$$item.type"
                                         }
-                                    },
-
-                                    # NEW: treat as shiny only if shiny==true AND shinyStat exists/not-null
-                                    "effectiveShiny": {
-                                        "$and": [
-                                            {"$eq": ["$$item.shiny", True]},
-                                            {"$ne": [{"$ifNull": ["$$item.shinyStat", None]}, None]}
-                                        ]
                                     }
                                 },
                                 "in": {
@@ -170,9 +147,7 @@ def fetch_lootpool() -> List[dict]:
                                         {
                                             "group": "$$group",
                                             "type": "$$newType",
-
-                                            # IMPORTANT: override shiny used downstream (grouping + "Shiny" label)
-                                            "shiny": "$$effectiveShiny"
+                                            "shiny": {"$eq": ["$$item.shiny", True]}
                                         }
                                     ]
                                 }
@@ -204,7 +179,6 @@ def fetch_lootpool() -> List[dict]:
                         "type": "$items.type",
                         "rarity": "$items.rarity",
                         "shiny": "$items.shiny",
-                        "shinyStat": "$items.shinyStat",
                         "icon": "$items.icon",
                         "tier": "$items.tier"
                     }
@@ -344,7 +318,6 @@ def fetch_lootpool() -> List[dict]:
                                         "type": "$$loot_item.type",
                                         "rarity": "$$loot_item.rarity",
                                         "shiny": "$$loot_item.shiny",
-                                        "shinyStat": "$$loot_item.shinyStat",
                                         "icon": "$$loot_item.icon",
                                         "tier": "$$loot_item.tier"
                                     }

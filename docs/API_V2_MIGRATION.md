@@ -6,8 +6,9 @@ legacy `/api` endpoints to the standardized `/api/v2` surface.
 **TL;DR:** every v2 response is wrapped in `{"data": ...}`, every error is
 `{"error": {"code", "message"}}`, every name is snake_case, every timestamp is
 ISO-8601 UTC, missing resources are real 404s, and every endpoint requires an
-API key. The legacy `/api` endpoints keep working unchanged — migrate at your
-own pace, but new integrations should start on v2.
+API key. The remaining legacy `/api` endpoints are still available — migrate at
+your own pace, but new integrations should start on v2. Loot/raid pool submit
+routes have been removed; their GET routes still read the legacy collections.
 
 ---
 
@@ -30,7 +31,7 @@ own pace, but new integrations should start on v2.
 | `GET /api/lootpool/{year}/{week}` | `GET /api/v2/lootpools/{year}/{week}` | Missing week is `404` (v1 could 500); out-of-range year/week is a validation `400`. |
 | `GET /api/raidpool/...` | `GET /api/v2/raidpools/...` | Same four routes as lootpools. |
 | `GET /api/raidpool/gambits/current` | `GET /api/v2/gambits/current` | Missing data is `404` (was empty 200). |
-| `POST /api/trademarket/items`, `POST /api/{loot,raid}pool/items`, `POST /api/raidpool/gambits` | — stay on v1 | Data submission remains v1-only (used by the game mod). |
+| `POST /api/trademarket/items`, `POST /api/raidpool/gambits` | — stay on v1 | Market listings and gambit submission remain v1-only (used by the game mod). |
 | — new | `GET /api/v2/status` | Key-validity / uptime probe. |
 
 ## Breaking changes to handle in your client
@@ -97,9 +98,9 @@ or full ISO-8601, and are interpreted as UTC.
 
 | Concept | v1 | v2 |
 |---|---|---|
-| Item category (query + response) | `itemType` / `item_type` / `"GearItem"` / `"MaterialItem"` | `item_type`, lowercase snake_case: `gear`, `material`, `ingredient`, `powder`, `rune`, `dungeon_key`, `amplifier`, `emerald_pouch` (pools also: `aspect`, `tome`, `emerald`, `weapon`, `armour`, `accessory`) |
+| Item category (query + response) | `itemType` / `item_type` / `"GearItem"` / `"MaterialItem"` | `item_type`, lowercase snake_case: `gear`, `material`, `ingredient`, `powder`, `rune`, `dungeon_key`, `amplifier`, `emerald_pouch` (pools can carry more, see [API_V2.md](API_V2.md#vocabulary)) |
 | Item sub-category | `subType` (query), `type`/`subtype` (responses) | `subtype`, lowercase values (`bow`, `helmet`, `ring`, ...). Compound v1 values collapse to plain lowercase: `WaterPowder` → `waterpowder`, `UthRune` → `uthrune` |
-| Shiny | `shiny_stat` object only (listings), `shiny` bool (averages), both camelCase in pools | `shiny` (boolean) **and** `shiny_stat` (object or null), always both present |
+| Shiny | `shiny_stat` object only (listings), `shiny` bool (averages), both camelCase in pools | Listings: `shiny` (boolean) **and** `shiny_stat` (object or null), always both present. Pools: `shiny` only; `shiny_stat` was removed (from v1 too) because Wynncraft does not publish it |
 | Rarity | Mixed casing per endpoint | Always lowercase in responses; filters case-insensitive |
 | Pool contents | `regions` / `region_items` / `group_items` with `items`/`loot_items` | Always `groups: [{"name", "items"}]` |
 
@@ -168,6 +169,7 @@ curl "https://wynnventory.com/api/v2/market/listings?item_name=Divzer&rarity=leg
 
 ## Deprecation policy
 
-The v1 endpoints remain available for the WynnVentory game mod and the
-website and have **no sunset date**. v1 no longer receives behavior changes
-beyond bug fixes; new features land on v2 only.
+The remaining v1 endpoints remain available for the WynnVentory game mod and
+the website and have **no sunset date**. The loot/raid pool submit routes have
+been removed; v1 otherwise no longer receives behavior changes beyond bug
+fixes, and new features land on v2 only.
