@@ -189,10 +189,12 @@ class TestHistory(MarketTestBase):
     def test_history_is_paginated(self):
         points = [{'name': 'Divzer', 'average_price': float(i)}
                   for i in range(5)]
-        self.patch_service('get_history', return_value=points)
+        mock = self.patch_service('get_history_page', return_value=(points[2:4], 5))
         resp = self.request(
             'GET', '/api/v2/market/items/Divzer/history?page=2&page_size=2',
             token='reader')
+        self.assertEqual(mock.call_args.kwargs['page'], 2)
+        self.assertEqual(mock.call_args.kwargs['page_size'], 2)
         body = resp.get_json()
         self.assertEqual(body['pagination'],
                          {'page': 2, 'page_size': 2,
@@ -200,14 +202,14 @@ class TestHistory(MarketTestBase):
         self.assertEqual([p['average_price'] for p in body['data']], [2.0, 3.0])
 
     def test_empty_range_is_a_200(self):
-        self.patch_service('get_history', return_value=[])
+        self.patch_service('get_history_page', return_value=([], 0))
         resp = self.request('GET', '/api/v2/market/items/Divzer/history',
                             token='reader')
         self.assertEqual(resp.status_code, 200)
         self.assertEqual(resp.get_json()['data'], [])
 
     def test_dates_are_parsed_to_utc(self):
-        mock = self.patch_service('get_history', return_value=[])
+        mock = self.patch_service('get_history_page', return_value=([], 0))
         self.request(
             'GET',
             '/api/v2/market/items/Divzer/history'

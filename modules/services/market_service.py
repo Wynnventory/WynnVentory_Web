@@ -2,13 +2,13 @@ import logging
 import threading
 import time
 from datetime import datetime
-from typing import List, Optional, Any
+from typing import List, Optional, Any, Tuple
 
 from modules.config import Config
 from modules.models.collection_request import CollectionRequest
 from modules.models.collection_types import Collection
 from modules.models.sort_options import SortOption
-from modules.repositories.market_repo import get_trade_market_item_listings, get_price_history, get_historic_average, \
+from modules.repositories.market_repo import get_trade_market_item_listings, get_price_history, get_price_history_page, get_historic_average, \
     get_all_items_ranking, get_trademarket_item_price
 from modules.utils.queue_worker import enqueue
 from modules.utils.version import compare_versions
@@ -108,6 +108,22 @@ def get_history(
     Retrieve historical price data for an item between start_date and end_date (inclusive).
     """
     return get_price_history(item_name, shiny, tier, start_date, end_date)
+
+
+def get_history_page(
+        item_name: str,
+        shiny: bool = False,
+        tier: Optional[int] = None,
+        start_date: Optional[datetime] = None,
+        end_date: Optional[datetime] = None,
+        page: int = 1,
+        page_size: int = 50
+) -> Tuple[List[dict], int]:
+    """
+    Retrieve one page of historical price data and the total number of rows.
+    """
+    return get_price_history_page(
+        item_name, shiny, tier, start_date, end_date, page=page, page_size=page_size)
 
 
 def get_price(
