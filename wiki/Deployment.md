@@ -9,7 +9,7 @@
 The `Procfile` defines a single web dyno:
 
 ```
-web: gunicorn 'modules:create_app()' -c modules/gunicorn_config.py -w 10
+web: gunicorn 'modules:create_app()' -c modules/gunicorn_config.py
 ```
 
 ### Gunicorn Settings
@@ -18,7 +18,10 @@ web: gunicorn 'modules:create_app()' -c modules/gunicorn_config.py -w 10
 
 | Setting | Value | Purpose |
 |---------|-------|---------|
-| Workers | 10 | Concurrent request handling |
+| Workers | 4 (`gthread`) | Separate processes; memory scales with these |
+| Threads | 4 per worker | Concurrent request handling (16 requests at once) |
+| Max requests | 20000 + up to 4000 jitter | Recycles workers so memory growth cannot accumulate |
+| Keep-alive | 0 | Connections close after each response |
 | Log level | INFO | Operational visibility |
 | Error log | stdout (`"-"`) | Heroku log drain |
 | Access log | stdout (`"-"`) | Heroku log drain |
@@ -26,14 +29,14 @@ web: gunicorn 'modules:create_app()' -c modules/gunicorn_config.py -w 10
 
 ### Worker Isolation
 
-Each of the 10 Gunicorn workers is an independent process with its own:
+Each of the 4 Gunicorn workers is an independent process with its own:
 - Flask application instance
 - MongoDB connection pool (max 50 connections)
 - Background queue worker thread
 - Wynncraft API in-memory cache
 - API usage buffer
 
-Total maximum MongoDB connections: 10 workers x 50 pool size = 500 connections (across two databases).
+Total maximum MongoDB connections: 4 workers x 50 pool size = 200 connections per database client.
 
 ### Worker Exit Hook
 

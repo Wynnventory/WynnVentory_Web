@@ -17,7 +17,7 @@ app.run(host="0.0.0.0", port=int(os.environ.get("PORT", 5000)), debug=(Config.EN
 The `Procfile` launches Gunicorn with 10 worker processes:
 
 ```
-web: gunicorn 'modules:create_app()' -c modules/gunicorn_config.py -w 10
+web: gunicorn 'modules:create_app()' -c modules/gunicorn_config.py
 ```
 
 Each Gunicorn worker calls `create_app()` independently, so each worker has its own:

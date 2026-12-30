@@ -158,7 +158,7 @@ def get_item_listings(
 # request arbitrary ranges, so entries are evicted once expired and the
 # oldest is dropped when the table is full.
 RANKING_CACHE_TTL_SECONDS = 300
-RANKING_CACHE_MAX_ENTRIES = 16
+RANKING_CACHE_MAX_ENTRIES = 4
 _ranking_cache: dict = {}  # (start_day, end_day) -> (expires_at, ranking); insertion-ordered
 _ranking_cache_lock = threading.Lock()
 

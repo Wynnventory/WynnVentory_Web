@@ -1,4 +1,5 @@
 from datetime import timezone
+from threading import Lock
 
 from pymongo.mongo_client import MongoClient
 from pymongo.server_api import ServerApi
@@ -9,6 +10,7 @@ from modules.models.collection_types import Collection
 # Global client instances for connection pooling
 _admin_client = None
 _current_client = None
+_client_lock = Lock()
 
 
 def get_client(db: str = "current") -> MongoClient:
@@ -21,30 +23,32 @@ def get_client(db: str = "current") -> MongoClient:
     """
     global _admin_client, _current_client
 
-    if db == "admin":
-        if _admin_client is None:
-            _admin_client = MongoClient(
-                Config.ADMIN_URI,
-                server_api=ServerApi("1"),
-                tls=True,
-                tlsAllowInvalidCertificates=True,
-                maxPoolSize=50,  # Adjust based on expected concurrent connections
-                tz_aware=True,
-                tzinfo=timezone.utc,
-            )
-        return _admin_client
-    else:
-        if _current_client is None:
-            _current_client = MongoClient(
-                Config.get_current_uri(),
-                server_api=ServerApi("1"),
-                tls=True,
-                tlsAllowInvalidCertificates=True,
-                maxPoolSize=50,  # Adjust based on expected concurrent connections
-                tz_aware=True,
-                tzinfo=timezone.utc,
-            )
-        return _current_client
+    # Request threads share the clients, so only one may create them.
+    with _client_lock:
+        if db == "admin":
+            if _admin_client is None:
+                _admin_client = MongoClient(
+                    Config.ADMIN_URI,
+                    server_api=ServerApi("1"),
+                    tls=True,
+                    tlsAllowInvalidCertificates=True,
+                    maxPoolSize=50,  # Adjust based on expected concurrent connections
+                    tz_aware=True,
+                    tzinfo=timezone.utc,
+                )
+            return _admin_client
+        else:
+            if _current_client is None:
+                _current_client = MongoClient(
+                    Config.get_current_uri(),
+                    server_api=ServerApi("1"),
+                    tls=True,
+                    tlsAllowInvalidCertificates=True,
+                    maxPoolSize=50,  # Adjust based on expected concurrent connections
+                    tz_aware=True,
+                    tzinfo=timezone.utc,
+                )
+            return _current_client
 
 
 def get_collection(collection: Collection):
