@@ -23,7 +23,7 @@ from modules.schemas.v2.market import (
     RankingsQuery,
 )
 from modules.services.market_service import (
-    get_history,
+    get_history_page,
     get_historic_item_price,
     get_item_listings,
     get_price,
@@ -77,19 +77,20 @@ def item_price(item_name, query: PriceQuery):
 @require_scope_v2('read:market')
 @validate(query=HistoryQuery)
 def item_history(item_name, query: HistoryQuery):
-    points = get_history(
+    points, total = get_history_page(
         item_name=item_name,
         shiny=query.shiny,
         tier=query.tier,
         start_date=query.start_date,
         end_date=query.end_date,
-    )
-    page_points = _slice_page(points, query.page, query.page_size)
-    return paginated(
-        [serialize_price_stats(point) for point in page_points],
         page=query.page,
         page_size=query.page_size,
-        total_items=len(points),
+    )
+    return paginated(
+        [serialize_price_stats(point) for point in points],
+        page=query.page,
+        page_size=query.page_size,
+        total_items=total,
     )
 
 

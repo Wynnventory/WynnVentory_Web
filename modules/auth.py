@@ -12,6 +12,9 @@ from modules.utils.queue_worker import enqueue
 # This should already be the SHA-256 hash of your baked-in mod key:
 _MOD_KEY_HASH = Config.MOD_API_KEY
 
+# WSGI environ entry that carries the key owner's name to the access log
+KEY_OWNER_ENVIRON = "wynnventory.key_owner"
+
 
 def public_endpoint(f):
     """Mark a view as public (skip auth entirely)."""
@@ -110,8 +113,17 @@ def require_scope(scope):
     return decorator
 
 
+def _log_safe(value):
+    """Owner names are typed in by whoever makes the key: keep one from
+    breaking out of its field, or starting a line of its own, in the log."""
+    return "".join(c if c.isprintable() and c != '"' else "?" for c in str(value))[:80]
+
+
 def record_api_usage(response):
     if hasattr(g, "owner"):
+        # Picked up by access_log_format in gunicorn_config.py. The name only:
+        # neither the key nor its hash belongs in a log.
+        request.environ[KEY_OWNER_ENVIRON] = _log_safe(g.owner)
         enqueue(CollectionRequest(
             type=Collection.API_USAGE,
             items=[{"owner": g.owner, "key_hash": g.api_key_hash}]

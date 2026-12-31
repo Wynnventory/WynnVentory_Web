@@ -4,7 +4,7 @@ import re
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import timedelta
 from datetime import timezone, datetime
-from typing import List, Dict, Any
+from typing import List, Dict, Any, Tuple
 from typing import Optional
 
 from pymongo.errors import BulkWriteError
@@ -655,17 +655,15 @@ def _stored_item_name(item_name: str) -> Optional[str]:
     return doc['name'] if doc else None
 
 
-def get_price_history(
+def _price_history_filter(
         item_name: str,
-        shiny: bool = False,
-        tier: Optional[int] = None,
-        start_date: datetime = None,
-        end_date: datetime = None,
-        default_days: int = 7
-) -> List[Dict[str, Any]]:
-    """
-    Retrieve the price history of an item over a given date range.
-    """
+        shiny: bool,
+        tier: Optional[int],
+        start_date: Optional[datetime],
+        end_date: Optional[datetime],
+        default_days: int
+) -> Dict[str, Any]:
+    """The archive filter for an item's price history over a date range."""
     lagged_now = datetime.now(timezone.utc) - timedelta(days=1)
 
     # 2) If end_date wasn’t given, use lagged_now
@@ -679,7 +677,7 @@ def get_price_history(
     # 4) Inclusive end_date via half-open interval
     exclusive_end = end_date + timedelta(days=1)
 
-    query_filter: Dict[str, Any] = {
+    return {
         'name': item_name,  # exact: uses the archive's name index
         'shiny': shiny,
         '$or': [
@@ -691,6 +689,20 @@ def get_price_history(
             '$lt': exclusive_end
         }
     }
+
+
+def get_price_history(
+        item_name: str,
+        shiny: bool = False,
+        tier: Optional[int] = None,
+        start_date: datetime = None,
+        end_date: datetime = None,
+        default_days: int = 7
+) -> List[Dict[str, Any]]:
+    """
+    Retrieve the price history of an item over a given date range.
+    """
+    query_filter = _price_history_filter(item_name, shiny, tier, start_date, end_date, default_days)
 
     def run(name: str) -> List[Dict[str, Any]]:
         cursor = get_collection(ColEnum.MARKET_ARCHIVE).find(
@@ -706,6 +718,46 @@ def get_price_history(
         if stored and stored != item_name:
             rows = run(stored)
     return rows
+
+
+def get_price_history_page(
+        item_name: str,
+        shiny: bool = False,
+        tier: Optional[int] = None,
+        start_date: Optional[datetime] = None,
+        end_date: Optional[datetime] = None,
+        page: int = 1,
+        page_size: int = 50,
+        default_days: int = 7
+) -> Tuple[List[Dict[str, Any]], int]:
+    """
+    One page of an item's price history, and how many rows the whole range holds.
+
+    The database cuts the page. Loading the range and slicing it here took the
+    site down on 29 December 2026: a client asked for 218 pages of one item at
+    once, and every request held all of that item's rows in memory.
+    """
+    query_filter = _price_history_filter(item_name, shiny, tier, start_date, end_date, default_days)
+    archive = get_collection(ColEnum.MARKET_ARCHIVE)
+
+    total = archive.count_documents(query_filter)
+    if not total:
+        stored = _stored_item_name(item_name)
+        if stored and stored != item_name:
+            query_filter['name'] = stored
+            total = archive.count_documents(query_filter)
+
+    skip = (page - 1) * page_size
+    if skip >= total:
+        return [], total
+
+    cursor = archive.find(
+        filter=query_filter,
+        # _id breaks ties between rows of the same day, so pages never overlap
+        sort=[('timestamp', 1), ('_id', 1)],
+        projection={'_id': 0}
+    ).skip(skip).limit(page_size)
+    return list(cursor), total
 
 
 def get_historic_average(

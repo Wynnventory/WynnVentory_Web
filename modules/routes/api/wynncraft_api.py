@@ -1,6 +1,7 @@
 import logging
 import time
 from functools import wraps
+from threading import Lock
 from typing import Dict, Any, Callable, Optional
 
 import requests
@@ -9,31 +10,46 @@ import unicodedata
 BASE_URL = "https://api.wynncraft.com/v3"
 
 
-# Simple in-memory cache with TTL
+CACHE_MAX_ENTRIES = 500
+
+
+# Simple in-memory cache with TTL, shared by the worker's request threads.
+# Bounded: callers choose the keys (item names, search payloads), so expired
+# entries are dropped on every write and the oldest goes when the cache is full.
 class Cache:
-    def __init__(self):
-        self.cache: Dict[str, Dict[str, Any]] = {}
+    def __init__(self, max_entries: int = CACHE_MAX_ENTRIES):
+        self.max_entries = max_entries
+        self.cache: Dict[str, Dict[str, Any]] = {}  # insertion-ordered
+        self._lock = Lock()
 
     def get(self, key: str) -> Optional[Any]:
-        if key in self.cache:
-            entry = self.cache[key]
+        with self._lock:
+            entry = self.cache.get(key)
+            if entry is None:
+                return None
             if entry['expiry'] > time.time():
                 return entry['data']
-            else:
-                # Remove expired entry
-                del self.cache[key]
-        return None
+            del self.cache[key]
+            return None
 
     def set(self, key: str, value: Any, ttl: int = 300) -> None:
         """Store value in cache with TTL in seconds (default 5 minutes)"""
-        self.cache[key] = {
-            'data': value,
-            'expiry': time.time() + ttl
-        }
+        now = time.time()
+        with self._lock:
+            for stale in [k for k, entry in self.cache.items() if entry['expiry'] <= now]:
+                del self.cache[stale]
+            self.cache.pop(key, None)
+            while len(self.cache) >= self.max_entries:
+                del self.cache[next(iter(self.cache))]
+            self.cache[key] = {
+                'data': value,
+                'expiry': now + ttl
+            }
 
     def clear(self) -> None:
         """Clear all cache entries"""
-        self.cache.clear()
+        with self._lock:
+            self.cache.clear()
 
 
 # Initialize cache

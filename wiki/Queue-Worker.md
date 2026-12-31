@@ -132,4 +132,4 @@ _worker_thread = Thread(target=_worker_loop, daemon=True)
 _worker_thread.start()
 ```
 
-This happens once per process. In production with Gunicorn's 10 workers, there are 10 independent worker threads processing 10 independent queues.
+This happens once per process. In production with Gunicorn's 4 workers, there are 4 independent worker threads processing 4 independent queues.

@@ -179,6 +179,8 @@ The `player_name` field is excluded from query results via a MongoDB projection.
 - Results sorted by timestamp ascending
 - Tier filtering uses the same tiered/non-tiered `$or` logic
 
+`get_price_history_page()` applies the same filter but reads a single page (`skip`/`limit`) plus a count. The v2 history endpoint uses it, so a request never holds more than `page_size` rows in memory.
+
 ## Historic Averages
 
 `get_historic_average()` aggregates across multiple archive documents:

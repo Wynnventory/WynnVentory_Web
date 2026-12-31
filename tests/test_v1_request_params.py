@@ -171,6 +171,48 @@ class TestArchiveNameMatching(ApiTestBase):
         names = [c.kwargs['filter']['name'] for c in self.coll.find.call_args_list]
         self.assertEqual(names, ['divzer', 'Divzer'])
 
+    # --- history, one page -------------------------------------------------
+    def test_history_page_is_cut_by_the_database(self):
+        from modules.repositories.market_repo import get_price_history_page
+        cursor = self.coll.find.return_value
+        cursor.skip.return_value.limit.return_value = iter([self.stats])
+        self.coll.count_documents.return_value = 41
+
+        rows, total = get_price_history_page(item_name='Divzer', page=3, page_size=20)
+
+        self.assertEqual((rows, total), ([self.stats], 41))
+        cursor.skip.assert_called_once_with(40)
+        cursor.skip.return_value.limit.assert_called_once_with(20)
+        # Rows of one day tie on timestamp; without a tie-breaker a row could
+        # show up on two pages, or on none.
+        self.assertEqual(self.coll.find.call_args.kwargs['sort'],
+                         [('timestamp', 1), ('_id', 1)])
+        self.assertEqual(self.coll.count_documents.call_args.args[0],
+                         self.coll.find.call_args.kwargs['filter'])
+        self.coll.find_one.assert_not_called()
+
+    def test_history_page_past_the_end_reads_no_rows(self):
+        from modules.repositories.market_repo import get_price_history_page
+        self.coll.count_documents.return_value = 41
+        self.assertEqual(
+            get_price_history_page(item_name='Divzer', page=4, page_size=20), ([], 41))
+        self.coll.find.assert_not_called()
+
+    def test_history_page_resolves_a_case_mismatch_via_stored_spelling(self):
+        from modules.repositories.market_repo import get_price_history_page
+        self.coll.find.return_value.skip.return_value.limit.return_value = iter([self.stats])
+        self.coll.count_documents.side_effect = [0, 1]
+        self.coll.find_one.return_value = {'name': 'Divzer'}
+        self.assertEqual(get_price_history_page(item_name='divzer'), ([self.stats], 1))
+        self.assertEqual(self.coll.find.call_args.kwargs['filter']['name'], 'Divzer')
+
+    def test_history_page_for_an_unknown_name_is_empty(self):
+        from modules.repositories.market_repo import get_price_history_page
+        self.coll.count_documents.return_value = 0
+        self.coll.find_one.return_value = None
+        self.assertEqual(get_price_history_page(item_name='nope'), ([], 0))
+        self.coll.find.assert_not_called()
+
 
 class TestPoolPageSize(ApiTestBase):
     def setUp(self):

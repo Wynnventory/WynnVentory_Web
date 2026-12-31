@@ -24,7 +24,7 @@ class Cache:
 ```
 
 - Cache keys are constructed from the function name and its arguments
-- Expired entries are removed on access (lazy eviction)
+- Expired entries are removed on access and on every write; the oldest entry is dropped once 500 are held
 - Only non-`None` results are cached (failed requests are not cached)
 - Cache is per-process (each Gunicorn worker has its own cache)
 

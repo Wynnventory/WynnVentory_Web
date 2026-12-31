@@ -35,7 +35,7 @@ Market listings and raid gambits are written asynchronously through a thread-saf
 ```
 WynnVentory_Web/
 +-- app.py                          # Entry point, runs Flask dev server
-+-- Procfile                        # Heroku deployment (gunicorn, 10 workers)
++-- Procfile                        # Heroku deployment (gunicorn; settings in modules/gunicorn_config.py)
 +-- requirements.txt                # Python dependencies
 +-- modules/
 |   +-- __init__.py                 # create_app() factory, blueprint registration

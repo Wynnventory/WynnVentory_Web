@@ -2,13 +2,13 @@ import logging
 import threading
 import time
 from datetime import datetime
-from typing import List, Optional, Any
+from typing import List, Optional, Any, Tuple
 
 from modules.config import Config
 from modules.models.collection_request import CollectionRequest
 from modules.models.collection_types import Collection
 from modules.models.sort_options import SortOption
-from modules.repositories.market_repo import get_trade_market_item_listings, get_price_history, get_historic_average, \
+from modules.repositories.market_repo import get_trade_market_item_listings, get_price_history, get_price_history_page, get_historic_average, \
     get_all_items_ranking, get_trademarket_item_price
 from modules.utils.queue_worker import enqueue
 from modules.utils.version import compare_versions
@@ -110,6 +110,22 @@ def get_history(
     return get_price_history(item_name, shiny, tier, start_date, end_date)
 
 
+def get_history_page(
+        item_name: str,
+        shiny: bool = False,
+        tier: Optional[int] = None,
+        start_date: Optional[datetime] = None,
+        end_date: Optional[datetime] = None,
+        page: int = 1,
+        page_size: int = 50
+) -> Tuple[List[dict], int]:
+    """
+    Retrieve one page of historical price data and the total number of rows.
+    """
+    return get_price_history_page(
+        item_name, shiny, tier, start_date, end_date, page=page, page_size=page_size)
+
+
 def get_price(
         item_name: str,
         shiny: bool = False,
@@ -158,7 +174,7 @@ def get_item_listings(
 # request arbitrary ranges, so entries are evicted once expired and the
 # oldest is dropped when the table is full.
 RANKING_CACHE_TTL_SECONDS = 300
-RANKING_CACHE_MAX_ENTRIES = 16
+RANKING_CACHE_MAX_ENTRIES = 4
 _ranking_cache: dict = {}  # (start_day, end_day) -> (expires_at, ranking); insertion-ordered
 _ranking_cache_lock = threading.Lock()
 
