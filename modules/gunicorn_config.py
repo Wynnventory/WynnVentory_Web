@@ -2,6 +2,13 @@
 # 1) Enable INFO-level logging for both your app and Gunicorn
 loglevel = "info"
 
+# Gunicorn's default format, plus the name of the API key's owner ("-" for
+# requests without a key), so a client seen in the logs can be tied to its key.
+access_log_format = (
+    '%(h)s %(l)s %(u)s %(t)s "%(r)s" %(s)s %(b)s "%(f)s" "%(a)s"'
+    ' key_owner="%({wynnventory.key_owner}e)s"'
+)
+
 # 2) Ship Gunicorn’s error- and access-logs to stdout (Heroku captures stdout)
 errorlog = "-"
 accesslog = "-"

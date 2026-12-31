@@ -25,6 +25,7 @@ web: gunicorn 'modules:create_app()' -c modules/gunicorn_config.py
 | Log level | INFO | Operational visibility |
 | Error log | stdout (`"-"`) | Heroku log drain |
 | Access log | stdout (`"-"`) | Heroku log drain |
+| Access log format | Gunicorn's default plus `key_owner="..."` | Shows which API key's owner made the request (`-` without a key); the key itself is never logged |
 | `worker_exit` hook | `shutdown_workers()` | Graceful queue/buffer shutdown |
 
 ### Worker Isolation
